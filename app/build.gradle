@@ -1,19 +1,20 @@
 // Important instructions:
-// - Derive monotonic versionCode and 0.X.Y versionName automatically from GitHub Actions run number.
+// - Derive monotonic versionCode and 0.X.Y versionName via configuration-cache-safe Gradle providers.
 // - Explicitly bind debug and release signingConfigs to ~/.android/debug.keystore so every CI build shares the exact same signature.
-// - Keep debug builds fast (no redundant R8/resource shrinking), reserving R8 minification strictly for release builds.
+// - Apply full R8 code optimization, resource shrinking, and metadata stripping for ultra-compact APKs.
 
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
 
-def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+def runNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").getOrElse("1").toInteger()
 def verMajor = runNumber.intdiv(100)
 def verMinor = (runNumber.intdiv(10)) % 10
 def verPatch = runNumber % 10
 def autoVersionName = "${verMajor}.${verMinor}.${verPatch}"
-def persistentKeystore = new File(System.getProperty("user.home"), ".android/debug.keystore")
+def userHome = providers.systemProperty("user.home").get()
+def persistentKeystore = new File(userHome, ".android/debug.keystore")
 
 android {
     namespace 'shree.tvhome'
@@ -35,6 +36,24 @@ android {
         shaders = false
     }
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    packaging {
+        resources {
+            excludes += [
+                'META-INF/*.version',
+                'META-INF/*.kotlin_module',
+                'META-INF/version-control-info.textproto',
+                'kotlin/**/*.kotlin_builtins',
+                'kotlin-tooling-metadata.json',
+                'DebugProbesKt.bin'
+            ]
+        }
+    }
+
     signingConfigs {
         persistentDebug {
             storeFile persistentKeystore
@@ -49,6 +68,10 @@ android {
             if (persistentKeystore.exists()) {
                 signingConfig signingConfigs.persistentDebug
             }
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         release {
             if (persistentKeystore.exists()) {

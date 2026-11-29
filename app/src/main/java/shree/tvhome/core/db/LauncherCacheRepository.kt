@@ -76,6 +76,8 @@ class LauncherCacheRepository private constructor(context: Context) {
                     activePresetKeySnapshot = selectedPreset.presetKey
                 }
 
+                runStorageHygieneInternal()
+
                 if (onHydrated != null) {
                     mainHandler.post { onHydrated() }
                 }
@@ -266,10 +268,56 @@ class LauncherCacheRepository private constructor(context: Context) {
         }
     }
 
-    // Releases RAM caches immediately on memory pressure while retaining all records offline in SQLite.
+    // Releases RAM caches immediately on memory pressure and truncates SQLite WAL offline.
     fun trimMemory() {
         backdropMemoryCache.evictAll()
         presetMemoryCache.evictAll()
+        dbExecutor.execute {
+            dao.compactStorage(appContext)
+        }
+    }
+
+    // Sweeps stale cache files and compacts SQLite storage so app data+cache stays < 1 MB over years of use.
+    private fun runStorageHygieneInternal() {
+        val now = System.currentTimeMillis()
+        val maxAgeMs = 3L * 24L * 60L * 60L * 1000L
+        pruneCacheDir(appContext.cacheDir, now, maxAgeMs, maxBytes = 128L * 1024L)
+        appContext.externalCacheDir?.let { ext ->
+            pruneCacheDir(ext, now, maxAgeMs, maxBytes = 128L * 1024L)
+        }
+        dao.compactStorage(appContext)
+    }
+
+    private fun pruneCacheDir(dir: java.io.File?, nowMs: Long, maxAgeMs: Long, maxBytes: Long) {
+        if (dir == null || !dir.exists() || !dir.isDirectory) return
+        val files = dir.listFiles() ?: return
+        var totalSize = 0L
+        val survivors = ArrayList<java.io.File>(files.size)
+        for (f in files) {
+            if (nowMs - f.lastModified() > maxAgeMs) {
+                f.deleteRecursively()
+            } else {
+                val len = if (f.isDirectory) dirSize(f) else f.length()
+                totalSize += len
+                survivors.add(f)
+            }
+        }
+        if (totalSize > maxBytes) {
+            survivors.sortBy { it.lastModified() }
+            for (f in survivors) {
+                if (totalSize <= maxBytes) break
+                val len = if (f.isDirectory) dirSize(f) else f.length()
+                if (f.deleteRecursively()) totalSize -= len
+            }
+        }
+    }
+
+    private fun dirSize(dir: java.io.File): Long {
+        var sum = 0L
+        dir.listFiles()?.forEach { f ->
+            sum += if (f.isDirectory) dirSize(f) else f.length()
+        }
+        return sum
     }
 
     private fun seedBuiltInPresetsIfNeeded() {

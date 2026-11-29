@@ -45,11 +45,16 @@ object AppTileDesign {
 
     private val labelCache = ConcurrentHashMap<String, String>()
     private val dominantColorCache = ConcurrentHashMap<String, Int>()
-    private val autoBannerCache = object : LruCache<String, BitmapDrawable>(10 * 1024) {
+    private val autoBannerCache = object : LruCache<String, BitmapDrawable>(6 * 1024) {
         override fun sizeOf(key: String, value: BitmapDrawable): Int {
             val bmp = value.bitmap ?: return 1
             return (bmp.byteCount / 1024).coerceAtLeast(1)
         }
+    }
+
+    // Releases auto-generated 16:9 banner bitmaps on background memory pressure while keeping tiny label/color maps.
+    fun trimBannerCache() {
+        autoBannerCache.evictAll()
     }
 
     // Releases cached labels, dominant icon colors, and auto-generated 16:9 banner drawables cleanly.

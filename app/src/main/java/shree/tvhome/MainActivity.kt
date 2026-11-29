@@ -163,6 +163,9 @@ class MainActivity : Activity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            AppTileDesign.trimBannerCache()
+        }
         if (level >= TRIM_MEMORY_MODERATE) {
             LauncherCacheRepository.getInstance(applicationContext).trimMemory()
         }
@@ -170,6 +173,7 @@ class MainActivity : Activity() {
 
     override fun onLowMemory() {
         super.onLowMemory()
+        AppTileDesign.trimBannerCache()
         LauncherCacheRepository.getInstance(applicationContext).trimMemory()
     }
     // Syncs app shelf and refreshes weather data when returning to the home screen.

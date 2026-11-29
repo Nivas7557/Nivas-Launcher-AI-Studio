@@ -3,14 +3,13 @@
 # - Strip debug logging and Kotlin assertions to reduce APK footprint and runtime overhead.
 
 # Aggressive optimization and repackaging for compact dex output.
--optimizationpasses 9
 -allowaccessmodification
 -mergeinterfacesaggressively
 -repackageclasses ''
+-renamesourcefileattribute S
 
-# Keep entry components referenced by manifest or reflection.
+# Keep only entry components declared in AndroidManifest.xml.
 -keep public class shree.tvhome.MainActivity
--keep public class shree.tvhome.FocusRouter
 -keep public class shree.tvhome.core.SleepReminderReceiver
 -keep public class shree.tvhome.core.AlertsListener
 

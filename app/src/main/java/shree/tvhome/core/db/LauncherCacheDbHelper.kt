@@ -16,6 +16,10 @@ class LauncherCacheDbHelper private constructor(context: Context) :
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.enableWriteAheadLogging()
+        // Hard-cap WAL journal size at 64 KB so long-term launcher usage never accumulates disk bloat.
+        try {
+            db.rawQuery("PRAGMA journal_size_limit = 65536", null).close()
+        } catch (_: Exception) {}
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -109,7 +113,9 @@ class LauncherCacheDbHelper private constructor(context: Context) :
         }
     }
 
-    fun saveActiveBackdropConfig(config: BackgroundConfigEntity, keepCount: Int = 16) {
+    private var writeOpsSinceCheckpoint = 0
+
+    fun saveActiveBackdropConfig(config: BackgroundConfigEntity, keepCount: Int = 8) {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -132,6 +138,10 @@ class LauncherCacheDbHelper private constructor(context: Context) :
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+        if (++writeOpsSinceCheckpoint >= 12) {
+            writeOpsSinceCheckpoint = 0
+            checkpointWal(db)
         }
     }
 
@@ -205,6 +215,14 @@ class LauncherCacheDbHelper private constructor(context: Context) :
                 toPresetValues(updated),
                 SQLiteDatabase.CONFLICT_REPLACE
             )
+            if (updated.isCustom) {
+                db.execSQL(
+                    "DELETE FROM $TBL_PRESETS WHERE isCustom = 1 AND isSelected = 0 AND presetKey NOT IN (" +
+                        "SELECT presetKey FROM $TBL_PRESETS WHERE isCustom = 1 ORDER BY isSelected DESC, lastUsedAtMs DESC LIMIT ?" +
+                        ")",
+                    arrayOf(MAX_CUSTOM_PRESETS.toString())
+                )
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -217,6 +235,28 @@ class LauncherCacheDbHelper private constructor(context: Context) :
             "presetKey = ? AND isCustom = 1",
             arrayOf(presetKey)
         )
+    }
+
+    // Truncates WAL journal and vacuums free pages whenever database footprint exceeds maxBytes.
+    fun compactStorage(context: Context, maxBytes: Long = 192L * 1024L) {
+        try {
+            val db = writableDatabase
+            checkpointWal(db)
+            val dbFile = context.getDatabasePath(DB_NAME)
+            val walFile = java.io.File("${dbFile.path}-wal")
+            val shmFile = java.io.File("${dbFile.path}-shm")
+            val totalBytes = dbFile.length() + walFile.length() + shmFile.length()
+            if (totalBytes > maxBytes) {
+                db.execSQL("VACUUM")
+                checkpointWal(db)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun checkpointWal(db: SQLiteDatabase) {
+        try {
+            db.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { }
+        } catch (_: Exception) {}
     }
 
     private fun toBackdropValues(c: BackgroundConfigEntity): ContentValues = ContentValues(26).apply {
@@ -326,6 +366,7 @@ class LauncherCacheDbHelper private constructor(context: Context) :
         private const val DB_VERSION = 1
         private const val TBL_BACKDROPS = "backdrop_configs"
         private const val TBL_PRESETS = "user_presets"
+        private const val MAX_CUSTOM_PRESETS = 20
 
         @Volatile
         private var instance: LauncherCacheDbHelper? = null
