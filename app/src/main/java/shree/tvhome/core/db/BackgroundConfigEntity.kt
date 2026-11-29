@@ -4,12 +4,8 @@
 
 package shree.tvhome.core.db
 
-import androidx.room.Entity
-import androidx.room.PrimaryKey
-
-@Entity(tableName = "backdrop_configs")
 data class BackgroundConfigEntity(
-    @PrimaryKey val cacheKey: String,
+    val cacheKey: String,
     val requestedMode: String,
     val effectiveMode: String,
     val renderStyle: String,

@@ -23,9 +23,9 @@ object AnimationController {
         val panelExitMs: Long
     )
 
-    private val OVERSHOOT = OvershootInterpolator(1.55f)
-    private val JELLY_POP = OvershootInterpolator(2.1f)
-    private val SILK_EASE = DecelerateInterpolator(2.2f)
+    private val OVERSHOOT = OvershootInterpolator(1.30f)
+    private val JELLY_POP = OvershootInterpolator(1.65f)
+    private val SILK_EASE = DecelerateInterpolator(2.0f)
 
     // Single source of truth for all available motion styles.
     val STYLES = listOf(
@@ -116,12 +116,12 @@ object AnimationController {
                     .setDuration(dur).setInterpolator(interp).start()
             }
             "book" -> {
-                view.pivotX = 0f
+                view.pivotX = view.width / 2f
                 view.pivotY = view.height / 2f
                 view.animate()
                     .scaleX(if (focused) scale else 1f)
                     .scaleY(if (focused) scale else 1f)
-                    .rotationY(if (focused) -9f else 0f)
+                    .rotationY(if (focused) -6f else 0f)
                     .rotationX(0f).translationX(0f).translationY(0f)
                     .translationZ(tz)
                     .setDuration(dur).setInterpolator(interp).start()
@@ -132,18 +132,18 @@ object AnimationController {
                 view.animate()
                     .scaleX(if (focused) scale else 1f)
                     .scaleY(if (focused) scale else 1f)
-                    .translationY(if (focused) -6f * d else 0f)
+                    .translationY(if (focused) -5f * d else 0f)
                     .translationX(0f).rotationX(0f).rotationY(0f)
                     .translationZ(tz)
                     .setDuration(dur).setInterpolator(interp).start()
             }
             "swing" -> {
                 view.pivotX = view.width * 0.5f
-                view.pivotY = 0f
+                view.pivotY = view.height * 0.5f
                 view.animate()
                     .scaleX(if (focused) scale else 1f)
                     .scaleY(if (focused) scale else 1f)
-                    .rotationX(if (focused) 6f else 0f)
+                    .rotationX(if (focused) 5f else 0f)
                     .rotationY(0f).translationX(0f).translationY(0f)
                     .translationZ(tz)
                     .setDuration(dur).setInterpolator(interp).start()

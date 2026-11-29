@@ -11,8 +11,14 @@ import android.content.Intent
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.tv.TvInputManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.util.Locale
 
 object DeviceSpecs {
 
@@ -33,6 +39,21 @@ object DeviceSpecs {
         val typeName: String,
         val productName: String,
         val id: Int
+    )
+
+    data class NetworkSnapshot(
+        val connected: Boolean,
+        val isWifi: Boolean,
+        val isEthernet: Boolean,
+        val isValidated: Boolean,
+        val transportLabel: String,
+        val ssid: String,
+        val ipAddress: String,
+        val linkSpeedMbps: Int,
+        val downstreamKbps: Int,
+        val frequencyMhz: Int,
+        val signalRssi: Int,
+        val probeHosts: List<InetAddress>
     )
 
     private val audioTypeLabels = mapOf(
@@ -63,6 +84,127 @@ object DeviceSpecs {
     fun resolveIntent(ctx: Context, action: String): Intent? {
         val intent = Intent(action)
         return if (intent.resolveActivity(ctx.packageManager) != null) intent else null
+    }
+
+    // Resolves the first available native Android OS Settings panel or fallback Settings screen.
+    fun resolveFirstSupportedIntent(ctx: Context, actions: List<String>): Intent? {
+        val pm = ctx.packageManager
+        for (act in actions) {
+            val intent = Intent(act)
+            if (intent.resolveActivity(pm) != null) return intent
+        }
+        return null
+    }
+
+    // Queries genuine active network transport, IP, gateway/DNS probe hosts, and Wi-Fi link speed from OS services.
+    @Suppress("DEPRECATION")
+    fun getActiveNetworkSnapshot(ctx: Context): NetworkSnapshot {
+        val appCtx = ctx.applicationContext
+        val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val wm = appCtx.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val wifiEnabled = try { wm?.isWifiEnabled == true } catch (_: Exception) { false }
+
+        var connected = false
+        var isWifi = false
+        var isEthernet = false
+        var isValidated = false
+        var downstreamKbps = 0
+        var ipStr = ""
+        val probeHosts = ArrayList<InetAddress>()
+
+        if (cm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val activeNet = cm.activeNetwork
+            val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+            val links = if (activeNet != null) cm.getLinkProperties(activeNet) else null
+            if (caps != null) {
+                isWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                isEthernet = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                connected = isWifi || isEthernet ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                downstreamKbps = caps.linkDownstreamBandwidthKbps.coerceAtLeast(0)
+            }
+            if (links != null) {
+                val ipv4 = links.linkAddresses
+                    .mapNotNull { it.address }
+                    .firstOrNull { it is Inet4Address && !it.isLoopbackAddress }
+                val anyAddr = ipv4 ?: links.linkAddresses.firstOrNull()?.address
+                ipStr = anyAddr?.hostAddress.orEmpty()
+                links.routes.mapNotNull { it.gateway }.filter { !it.isAnyLocalAddress }.forEach {
+                    if (!probeHosts.contains(it)) probeHosts.add(it)
+                }
+                links.dnsServers.filter { !it.isAnyLocalAddress }.forEach {
+                    if (!probeHosts.contains(it)) probeHosts.add(it)
+                }
+            }
+        } else if (cm != null) {
+            val info = cm.activeNetworkInfo
+            connected = info?.isConnected == true
+            isWifi = info?.type == ConnectivityManager.TYPE_WIFI
+            isEthernet = info?.type == ConnectivityManager.TYPE_ETHERNET
+            isValidated = connected
+        }
+
+        val wifiInfo = if (wifiEnabled || isWifi) {
+            try { wm?.connectionInfo } catch (_: Exception) { null }
+        } else null
+
+        val ssidRaw = wifiInfo?.ssid?.replace("\"", "")?.trim().orEmpty()
+        val ssid = if (ssidRaw.isNotEmpty() && ssidRaw != "<unknown ssid>" && (wifiInfo?.networkId ?: -1) != -1) {
+            ssidRaw
+        } else ""
+
+        if (ipStr.isBlank() && wifiInfo != null && wifiInfo.ipAddress != 0) {
+            val ipInt = wifiInfo.ipAddress
+            ipStr = String.format(
+                Locale.US, "%d.%d.%d.%d",
+                ipInt and 0xff, ipInt shr 8 and 0xff, ipInt shr 16 and 0xff, ipInt shr 24 and 0xff
+            )
+        }
+
+        val linkSpeed = wifiInfo?.linkSpeed?.takeIf { it > 0 } ?: 0
+        val freqMhz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            wifiInfo?.frequency?.takeIf { it > 0 } ?: 0
+        } else 0
+        val rssi = wifiInfo?.rssi ?: -127
+
+        val transportLabel = when {
+            isEthernet -> "Ethernet"
+            isWifi && ssid.isNotEmpty() -> "Wi-Fi • $ssid"
+            isWifi -> "Wi-Fi"
+            connected -> "Connected"
+            wifiEnabled -> "Searching"
+            else -> "Offline"
+        }
+
+        return NetworkSnapshot(
+            connected = connected,
+            isWifi = isWifi,
+            isEthernet = isEthernet,
+            isValidated = isValidated,
+            transportLabel = transportLabel,
+            ssid = ssid,
+            ipAddress = ipStr,
+            linkSpeedMbps = linkSpeed,
+            downstreamKbps = downstreamKbps,
+            frequencyMhz = freqMhz,
+            signalRssi = rssi,
+            probeHosts = probeHosts
+        )
+    }
+
+    // Measures live round-trip reachability in ms using dynamically discovered gateway/DNS servers (no hardcoded IPs).
+    fun probeLiveLatencyMs(probeHosts: List<InetAddress>, timeoutMs: Int = 1200): Long? {
+        for (addr in probeHosts) {
+            try {
+                val start = System.currentTimeMillis()
+                if (addr.isReachable(timeoutMs)) {
+                    return (System.currentTimeMillis() - start).coerceAtLeast(1L)
+                }
+            } catch (_: Exception) {}
+        }
+        return null
     }
 
     // Discovers supported Android/TV settings activities available on the current build.

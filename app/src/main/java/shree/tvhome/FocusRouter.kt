@@ -50,6 +50,29 @@ object FocusRouter {
         return null
     }
 
+    // Traverses focusable items inside inline sub-menus in layout order so offscreen HorizontalScrollView chips stay reachable.
+    private fun findNextHorizontalInSubMenu(subMenu: ViewGroup, current: View, direction: Int): View? {
+        val list = ArrayList<View>(16)
+        collectVisibleFocusables(subMenu, list)
+        val idx = list.indexOf(current)
+        if (idx < 0) return list.firstOrNull()
+        val targetIdx = if (direction == View.FOCUS_LEFT) idx - 1 else idx + 1
+        return list.getOrNull(targetIdx)
+    }
+
+    private fun collectVisibleFocusables(root: View, out: MutableList<View>) {
+        if (root.visibility != View.VISIBLE || !root.isEnabled) return
+        if (root.isFocusable) {
+            out.add(root)
+            return
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                collectVisibleFocusables(root.getChildAt(i), out)
+            }
+        }
+    }
+
     // Maps D-Pad directional keys to Android View focus directions.
     private fun mapKeyToDirection(keyCode: Int): Int? = when (keyCode) {
         KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
@@ -96,11 +119,12 @@ object FocusRouter {
 
         if (current == null) return false
 
-        // Generic horizontal-only trap for any inline sub-menu; UP/DOWN delegates to its registered exit handler.
+        // Deterministic horizontal traversal inside any inline sub-menu; UP/DOWN delegates to its registered exit handler.
         val inlineSubMenu = if (inDrawer) findInlineSubMenuAncestor(current) else null
         if (inlineSubMenu != null) {
             if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
-                val nextH = FocusFinder.getInstance().findNextFocus(inlineSubMenu, current, direction)
+                val nextH = findNextHorizontalInSubMenu(inlineSubMenu, current, direction)
+                    ?: FocusFinder.getInstance().findNextFocus(inlineSubMenu, current, direction)
                 if (nextH != null && nextH !== current) nextH.requestFocus()
                 return true
             }

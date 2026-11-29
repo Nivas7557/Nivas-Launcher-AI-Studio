@@ -4,7 +4,6 @@
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
-    id 'com.google.devtools.ksp'
 }
 def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
 def verMajor = runNumber.intdiv(100)
@@ -57,8 +56,4 @@ android {
     }
 }
 dependencies {
-    def roomVersion = "2.6.1"
-    implementation "androidx.room:room-runtime:$roomVersion"
-    implementation "androidx.room:room-ktx:$roomVersion"
-    ksp "androidx.room:room-compiler:$roomVersion"
 }

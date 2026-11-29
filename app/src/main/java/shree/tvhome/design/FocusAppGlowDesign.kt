@@ -1,6 +1,6 @@
 // Important instructions:
-// - Dedicated focus glow & glass silhouette surface for app tiles (Heart, Circle, Squircle, Classic).
-// - Cache all gradient shaders outside dispatchDraw so focused tile animation runs with zero allocations and zero lag.
+// - Render 16:9 TV Banner 3D embedded silhouettes (Banner, Squircle, 16:9 Capsule, 16:9 Heart) with natural organic airflow focus glow.
+// - Cache all shaders, paths, and bevel gradients outside dispatchDraw for zero per-frame allocations and zero RAM lag.
 package shree.tvhome.design
 
 import android.animation.ValueAnimator
@@ -14,7 +14,8 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import android.view.animation.AccelerateDecelerateInterpolator
+import android.graphics.SweepGradient
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
@@ -26,24 +27,40 @@ class FocusAppGlowDesign(
     private val settings: AppSettings,
     private var appDominantColor: Int
 ) : FrameLayout(ctx) {
+
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val topSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shimmerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bevelShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bevelHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val outerFeatherPaint1 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val outerFeatherPaint2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val airflowRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val outerHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
     private val shapePath = Path()
+    private val innerBevelPath = Path()
     private val rect = RectF()
+    private val bevelRect = RectF()
     private val sheenRect = RectF()
     private val shimmerMatrix = Matrix()
+    private val flowMatrix = Matrix()
+
+    private var airflowSweep: SweepGradient? = null
     private var shimmerFraction = -1f
     private var breathPhase = 0f
+    private var flowAngleDeg = 0f
     private var focusAnim: ValueAnimator? = null
+    private var isVisualFocused = false
+
     private var cachedWidth = 0f
     private var cachedHeight = 0f
     private var cachedThemeKey = ""
+    private var cachedShapeKey = ""
     private var cachedFocusState = false
     private var cachedGlowColor = 0
+    private var cachedAccentColor = 0
 
     init {
         setWillNotDraw(false)
@@ -64,121 +81,219 @@ class FocusAppGlowDesign(
         }
     }
 
-    // Starts or stops the smooth breathing halo and diagonal air-fog shimmer on focus change.
+    // Starts or stops the natural organic breathing airflow aura on focus change.
     fun setFocusVisualActive(active: Boolean) {
+        if (isVisualFocused == active && (focusAnim?.isRunning == active)) return
+        isVisualFocused = active
         focusAnim?.cancel()
         cachedThemeKey = ""
         if (active) {
-            focusAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 2600L
+            focusAnim = ValueAnimator.ofFloat(0f, 360f).apply {
+                duration = 5600L
                 repeatCount = ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator()
+                interpolator = LinearInterpolator()
                 addUpdateListener { anim ->
-                    val t = anim.animatedValue as Float
-                    breathPhase = sin(t * Math.PI).toFloat()
-                    shimmerFraction = if (t < 0.65f) (t / 0.65f) else -1f
+                    flowAngleDeg = anim.animatedValue as Float
+                    val rad = Math.toRadians((flowAngleDeg * 2.0))
+                    breathPhase = ((sin(rad) + 1.0) * 0.5).toFloat()
+                    val cyclePos = (flowAngleDeg % 180f) / 180f
+                    shimmerFraction = if (cyclePos < 0.55f) (cyclePos / 0.55f) else -1f
                     invalidate()
                 }
                 start()
             }
         } else {
             breathPhase = 0f
+            flowAngleDeg = 0f
             shimmerFraction = -1f
             invalidate()
         }
     }
 
-    // Cancels active animations cleanly when detached from window to keep RAM and CPU idle.
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         focusAnim?.cancel()
         focusAnim = null
     }
 
-    // Builds the silhouette path (Heart, Circle, Classic, or Squircle) dynamically from current bounds.
-    private fun buildSilhouettePath(w: Float, h: Float, inset: Float) {
-        shapePath.reset()
-        rect.set(inset, inset, w - inset, h - inset)
+    // Builds the silhouette inside full 16:9 banner bounds (16:9 Heart, 16:9 Capsule, Squircle, or Banner).
+    private fun buildSilhouettePath(targetPath: Path, targetRect: RectF, w: Float, h: Float, inset: Float) {
+        targetPath.reset()
+        targetRect.set(inset, inset, (w - inset).coerceAtLeast(inset + 2f), (h - inset).coerceAtLeast(inset + 2f))
+        val rw = targetRect.width()
+        val rh = targetRect.height()
         when (settings.tileShape) {
             "circle" -> {
-                val r = (minOf(rect.width(), rect.height()) / 2f).coerceAtLeast(4f)
-                shapePath.addCircle(rect.centerX(), rect.centerY(), r, Path.Direction.CW)
+                // True 16:9 full-width capsule/pill matching the TV banner footprint cleanly.
+                val capsuleR = (rh * 0.5f).coerceAtLeast(4f)
+                targetPath.addRoundRect(targetRect, capsuleR, capsuleR, Path.Direction.CW)
             }
             "heart" -> {
-                val l = rect.left; val t = rect.top; val rw = rect.width(); val rh = rect.height()
-                shapePath.moveTo(l + rw * 0.50f, t + rh * 0.94f)
-                shapePath.cubicTo(l + rw * 0.44f, t + rh * 0.88f, l + rw * 0.06f, t + rh * 0.58f, l + rw * 0.06f, t + rh * 0.32f)
-                shapePath.cubicTo(l + rw * 0.06f, t + rh * 0.14f, l + rw * 0.21f, t + rh * 0.05f, l + rw * 0.36f, t + rh * 0.05f)
-                shapePath.cubicTo(l + rw * 0.44f, t + rh * 0.05f, l + rw * 0.48f, t + rh * 0.10f, l + rw * 0.50f, t + rh * 0.17f)
-                shapePath.cubicTo(l + rw * 0.52f, t + rh * 0.10f, l + rw * 0.56f, t + rh * 0.05f, l + rw * 0.64f, t + rh * 0.05f)
-                shapePath.cubicTo(l + rw * 0.79f, t + rh * 0.05f, l + rw * 0.94f, t + rh * 0.14f, l + rw * 0.94f, t + rh * 0.32f)
-                shapePath.cubicTo(l + rw * 0.94f, t + rh * 0.58f, l + rw * 0.56f, t + rh * 0.88f, l + rw * 0.50f, t + rh * 0.94f)
-                shapePath.close()
+                // Proportional 16:9 wide Heart spanning the full TV banner width & height.
+                val l = targetRect.left
+                val t = targetRect.top
+                targetPath.moveTo(l + rw * 0.50f, t + rh * 0.96f)
+                targetPath.cubicTo(
+                    l + rw * 0.36f, t + rh * 0.88f,
+                    l + rw * 0.02f, t + rh * 0.62f,
+                    l + rw * 0.02f, t + rh * 0.34f
+                )
+                targetPath.cubicTo(
+                    l + rw * 0.02f, t + rh * 0.11f,
+                    l + rw * 0.22f, t + rh * 0.02f,
+                    l + rw * 0.38f, t + rh * 0.04f
+                )
+                targetPath.cubicTo(
+                    l + rw * 0.45f, t + rh * 0.05f,
+                    l + rw * 0.49f, t + rh * 0.13f,
+                    l + rw * 0.50f, t + rh * 0.22f
+                )
+                targetPath.cubicTo(
+                    l + rw * 0.51f, t + rh * 0.13f,
+                    l + rw * 0.55f, t + rh * 0.05f,
+                    l + rw * 0.62f, t + rh * 0.04f
+                )
+                targetPath.cubicTo(
+                    l + rw * 0.78f, t + rh * 0.02f,
+                    l + rw * 0.98f, t + rh * 0.11f,
+                    l + rw * 0.98f, t + rh * 0.34f
+                )
+                targetPath.cubicTo(
+                    l + rw * 0.98f, t + rh * 0.62f,
+                    l + rw * 0.64f, t + rh * 0.88f,
+                    l + rw * 0.50f, t + rh * 0.96f
+                )
+                targetPath.close()
+            }
+            "squircle" -> {
+                val r = minOf(LayoutMetrics.dpF(context, 24f), rh * 0.30f)
+                targetPath.addRoundRect(targetRect, r, r, Path.Direction.CW)
             }
             else -> {
-                val cornerDp = Themes.getCornerRadiusDp(settings.tileShape)
-                val radius = LayoutMetrics.dpF(context, cornerDp)
-                shapePath.addRoundRect(rect, radius, radius, Path.Direction.CW)
+                val r = minOf(LayoutMetrics.dpF(context, 13f), rh * 0.19f)
+                targetPath.addRoundRect(targetRect, r, r, Path.Direction.CW)
             }
         }
     }
 
-    // Rebuilds cached gradient shaders only when view dimensions, theme, focus state, or glow color change.
+    // Rebuilds cached gradient shaders only when bounds, theme, shape, focus state, or glow color change.
     private fun ensureShaders(w: Float, h: Float, focused: Boolean, glowColor: Int) {
+        val curShape = settings.tileShape
+        val curAccent = settings.accentColor
         if (w == cachedWidth &&
             h == cachedHeight &&
             settings.tileColor == cachedThemeKey &&
+            curShape == cachedShapeKey &&
             focused == cachedFocusState &&
-            glowColor == cachedGlowColor
+            glowColor == cachedGlowColor &&
+            curAccent == cachedAccentColor
         ) return
+
         cachedWidth = w
         cachedHeight = h
         cachedThemeKey = settings.tileColor
+        cachedShapeKey = curShape
         cachedFocusState = focused
         cachedGlowColor = glowColor
+        cachedAccentColor = curAccent
 
         val theme = Themes.getTheme(settings.tileColor)
         val baseCols = if (focused) theme.focusedColors else theme.normalColors
         val tintedCols = baseCols.mapIndexed { idx, col ->
-            if (idx == 0) LayoutMetrics.blendWithAccent(col, glowColor, if (focused) 0.28f else 0.12f, Color.alpha(col)) else col
+            if (idx == 0) LayoutMetrics.blendWithAccent(col, glowColor, if (focused) 0.30f else 0.16f, Color.alpha(col)) else col
         }.toIntArray()
-        bgPaint.shader = LinearGradient(0f, 0f, w * 0.65f, h, tintedCols, null, Shader.TileMode.CLAMP)
-        sheenRect.set(0f, 0f, w, h * 0.42f)
+        bgPaint.shader = LinearGradient(0f, 0f, w * 0.72f, h, tintedCols, null, Shader.TileMode.CLAMP)
+
+        sheenRect.set(0f, 0f, w, h * 0.45f)
         topSheenPaint.shader = LinearGradient(
-            0f, 0f, 0f, h * 0.42f,
-            intArrayOf(Color.argb(if (focused) 85 else 42, 255, 255, 255), Color.TRANSPARENT),
+            0f, 0f, 0f, h * 0.45f,
+            intArrayOf(Color.argb(if (focused) 76 else 44, 255, 255, 255), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
+
         auraPaint.shader = RadialGradient(
-            w * 0.5f, h * 0.38f, maxOf(w, h) * 0.72f,
-            intArrayOf(LayoutMetrics.withAlpha(glowColor, 190), Color.TRANSPARENT),
+            w * 0.5f, h * 0.42f, maxOf(w, h) * 0.68f,
+            intArrayOf(LayoutMetrics.withAlpha(glowColor, 135), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
+
         shimmerPaint.shader = LinearGradient(
-            0f, 0f, w * 0.55f, h * 0.25f,
-            intArrayOf(Color.TRANSPARENT, Color.argb(58, 255, 255, 255), Color.TRANSPARENT),
+            0f, 0f, w * 0.52f, h * 0.35f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(52, 255, 255, 255), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
+
+        val bevelHighlightCols = intArrayOf(
+            Color.argb(if (focused) 140 else 86, 255, 255, 255),
+            Color.argb(18, 255, 255, 255),
+            Color.argb(0, 0, 0, 0)
+        )
+        bevelHighlightPaint.shader = LinearGradient(0f, 0f, w * 0.65f, h * 0.65f, bevelHighlightCols, null, Shader.TileMode.CLAMP)
+
+        val bevelShadowCols = intArrayOf(
+            Color.argb(0, 0, 0, 0),
+            Color.argb(55, 0, 0, 0),
+            Color.argb(145, 0, 0, 0)
+        )
+        bevelShadowPaint.shader = LinearGradient(w * 0.25f, h * 0.25f, w, h, bevelShadowCols, null, Shader.TileMode.CLAMP)
+
+        val accentSpec = Themes.getAccentSpec(curAccent, settings.accentName)
+        val secondaryHighlight = accentSpec.gradientColors.lastOrNull() ?: curAccent
+        val sweepCols = intArrayOf(
+            LayoutMetrics.withAlpha(glowColor, 245),
+            LayoutMetrics.withAlpha(secondaryHighlight, 215),
+            Color.argb(235, 255, 255, 255),
+            LayoutMetrics.withAlpha(curAccent, 210),
+            LayoutMetrics.withAlpha(glowColor, 245)
+        )
+        val stops = floatArrayOf(0f, 0.24f, 0.50f, 0.76f, 1f)
+        airflowSweep = SweepGradient(w * 0.5f, h * 0.5f, sweepCols, stops)
+        airflowRimPaint.shader = airflowSweep
     }
 
-    // Draws glass fill, cached per-app aura, child icon/label, shimmer sweep, and breathing border with zero allocations.
+    // Draws outer breathing airflow halo, 3D embedded banner artwork, beveled depth rims, and breeze shimmer with zero allocations.
     override fun dispatchDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val focused = hasFocus()
+        val focused = isVisualFocused || hasFocus()
         val glowColor = getDominantGlowColor()
         ensureShaders(w, h, focused, glowColor)
-        buildSilhouettePath(w, h, LayoutMetrics.dpF(context, 1.5f))
-        canvas.drawPath(shapePath, bgPaint)
+
+        val inset = LayoutMetrics.dpF(context, 1.5f)
+        buildSilhouettePath(shapePath, rect, w, h, inset)
+        buildSilhouettePath(innerBevelPath, bevelRect, w, h, inset + LayoutMetrics.dpF(context, 1.6f))
+
+        // 1. Wide multi-layer natural airflow breathing aura outside the banner bounds when focused.
         if (focused) {
-            auraPaint.alpha = (130 + (breathPhase * 110)).toInt().coerceIn(110, 250)
-            canvas.drawPath(shapePath, auraPaint)
+            outerFeatherPaint1.strokeWidth = LayoutMetrics.dpF(context, 11.5f + (breathPhase * 4.5f))
+            outerFeatherPaint1.color = LayoutMetrics.withAlpha(glowColor, (32 + breathPhase * 34).toInt().coerceIn(24, 72))
+            canvas.drawPath(shapePath, outerFeatherPaint1)
+
+            outerFeatherPaint2.strokeWidth = LayoutMetrics.dpF(context, 5.5f + (breathPhase * 2.5f))
+            outerFeatherPaint2.color = LayoutMetrics.withAlpha(glowColor, (78 + breathPhase * 68).toInt().coerceIn(68, 155))
+            canvas.drawPath(shapePath, outerFeatherPaint2)
         }
+
+        // 2. Clipped 3D embedded TV banner base + artwork + glass top-sheen + inner 3D bevel depth.
         val saveCount = canvas.save()
         canvas.clipPath(shapePath)
+        canvas.drawPath(shapePath, bgPaint)
         super.dispatchDraw(canvas)
+
+        if (focused) {
+            auraPaint.alpha = (65 + (breathPhase * 55)).toInt().coerceIn(55, 130)
+            canvas.drawRect(0f, 0f, w, h, auraPaint)
+        }
+
         canvas.drawRect(sheenRect, topSheenPaint)
+
+        // Recessed 3D embedded depth bevels along inner contour.
+        bevelShadowPaint.strokeWidth = LayoutMetrics.dpF(context, 3.2f)
+        canvas.drawPath(innerBevelPath, bevelShadowPaint)
+        bevelHighlightPaint.strokeWidth = LayoutMetrics.dpF(context, 1.8f)
+        canvas.drawPath(innerBevelPath, bevelHighlightPaint)
+
         if (focused && shimmerFraction in 0f..1f && shimmerPaint.shader != null) {
             val sweepX = (-0.5f + shimmerFraction * 2.0f) * w
             shimmerMatrix.setTranslate(sweepX, 0f)
@@ -186,16 +301,19 @@ class FocusAppGlowDesign(
             canvas.drawRect(0f, 0f, w, h, shimmerPaint)
         }
         canvas.restoreToCount(saveCount)
+
+        // 3. Rotating infinite-airflow contour rim (focused) or crisp subtle 3D frame (idle).
         if (focused) {
-            outerHaloPaint.strokeWidth = LayoutMetrics.dpF(context, 4.2f + (breathPhase * 2.2f))
-            outerHaloPaint.color = LayoutMetrics.withAlpha(glowColor, (125 + breathPhase * 105).toInt())
-            canvas.drawPath(shapePath, outerHaloPaint)
-            rimPaint.strokeWidth = LayoutMetrics.dpF(context, 2.2f)
-            rimPaint.color = Color.WHITE
-            canvas.drawPath(shapePath, rimPaint)
+            airflowSweep?.let { shader ->
+                flowMatrix.setRotate(flowAngleDeg, w * 0.5f, h * 0.5f)
+                shader.setLocalMatrix(flowMatrix)
+            }
+            airflowRimPaint.strokeWidth = LayoutMetrics.dpF(context, 2.5f + breathPhase * 0.5f)
+            airflowRimPaint.alpha = (205 + breathPhase * 50).toInt().coerceIn(195, 255)
+            canvas.drawPath(shapePath, airflowRimPaint)
         } else {
-            rimPaint.strokeWidth = LayoutMetrics.dpF(context, 1.0f)
-            rimPaint.color = Color.argb(65, 255, 255, 255)
+            rimPaint.strokeWidth = LayoutMetrics.dpF(context, 1.15f)
+            rimPaint.color = Color.argb(82, 255, 255, 255)
             canvas.drawPath(shapePath, rimPaint)
         }
     }

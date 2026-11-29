@@ -147,7 +147,7 @@ class ClockWeatherCardDesign(
             setPadding(0, 0, LayoutMetrics.dp(ctx, 8), 0)
         }
         tempTv.apply {
-            text = settings.prefs.getString(AppSettings.PREF_CACHED_TEMP, "28°C") ?: "28°C"
+            text = settings.prefs.getString(AppSettings.PREF_CACHED_TEMP, null) ?: "--°"
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             isSingleLine = true
@@ -606,7 +606,8 @@ class ClockWeatherCardDesign(
                 val wUrl = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code"
                 val wJson = JSONObject(fetchUrl(wUrl))
                 val cw = wJson.optJSONObject("current") ?: return@execute
-                val temp = "${cw.optDouble("temperature_2m", 28.0).toInt()}°C"
+                if (!cw.has("temperature_2m")) return@execute
+                val temp = "${cw.getDouble("temperature_2m").toInt()}°C"
                 val code = cw.optInt("weather_code", 0)
                 val (emoji, desc) = decodeWeatherCode(code)
                 val modeTag = if (isManual) "Manual" else "Auto"

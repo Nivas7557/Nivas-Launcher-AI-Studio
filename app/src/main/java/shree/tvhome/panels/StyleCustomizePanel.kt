@@ -1,6 +1,6 @@
 // Important instructions:
-// - Wire generic auto-closing horizontal sub-menus with automatic saved-option focus and Up/Down parent exit.
-// - Never rebuild or clear views on width changes; let weight-based rows reflow smoothly like airflow.
+// - Wire generic auto-closing horizontal sub-menus (including Mood Presets) with saved-option focus, smooth parent scrolling, and Up/Down exit.
+// - Never rebuild or clear views on width changes; let weight-based rows reflow smoothly.
 
 package shree.tvhome.panels
 
@@ -14,13 +14,13 @@ import android.text.TextUtils
 import android.view.FocusFinder
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import shree.tvhome.PanelHub
 import shree.tvhome.core.AnimationController
@@ -41,7 +41,7 @@ object StyleCustomizePanel {
         return false
     }
 
-    // Builds the Customize panel with generic auto-closing sub-menus, saved-option focus, and Mood Preset sync.
+    // Builds the Customize panel with expandable inline sub-menus (including Mood Presets), smooth scrolling, and focus preservation.
     fun build(
         ctx: Context,
         panel: LinearLayout,
@@ -66,6 +66,7 @@ object StyleCustomizePanel {
         var savedAccentName = settings.accentName
         var savedTheme = settings.tileColor
         var savedMotion = settings.motionStyle
+        var savedScene = settings.liveWallpaperMode
         var savedTileSize = settings.tileSize
         var savedTileShape = settings.tileShape
         var savedNameplate = settings.nameplateMode
@@ -76,8 +77,11 @@ object StyleCustomizePanel {
         var activeTriggerCard: View? = null
 
         val collapseSubMenu: (LinearLayout) -> Unit = { box ->
+            box.animate().cancel()
             if (box.visibility == View.VISIBLE) {
                 box.visibility = View.GONE
+                box.alpha = 1f
+                box.scaleY = 1f
                 if (activeExpandedMenu === box) {
                     activeExpandedMenu = null
                     activeTriggerCard = null
@@ -85,36 +89,55 @@ object StyleCustomizePanel {
             }
         }
 
-        // Opens an inline sub-menu, focuses its currently saved option, and wires generic Up/Down parent exit.
+        // Opens an inline sub-menu smoothly, centers it in parent ScrollView, focuses saved option, and handles Up/Down exit cleanly.
         val openSubMenuWithFocus: (LinearLayout, View, () -> View?) -> Unit = { targetBox, triggerView, findSavedOption ->
             val willOpen = targetBox.visibility != View.VISIBLE
             subMenuContainers.forEach { box -> if (box !== targetBox) collapseSubMenu(box) }
             if (willOpen) {
                 activeExpandedMenu = targetBox
                 activeTriggerCard = triggerView
+                targetBox.animate().cancel()
                 targetBox.alpha = 0f
-                targetBox.scaleY = 0.92f
+                targetBox.translationY = -LayoutMetrics.dpF(ctx, 6f)
                 targetBox.visibility = View.VISIBLE
-                targetBox.animate().alpha(1f).scaleY(1f).setDuration(220L).setInterpolator(LayoutMetrics.FLUID_SPRING).start()
+                targetBox.animate()
+                    .alpha(1f).translationY(0f)
+                    .setDuration(200L)
+                    .setInterpolator(LayoutMetrics.SILKY_EASE)
+                    .start()
 
                 InlineStyleSubMenus.registerExitHandler(targetBox) { dir ->
-                    collapseSubMenu(targetBox)
                     if (dir == View.FOCUS_UP) {
+                        collapseSubMenu(targetBox)
                         triggerView.requestFocus()
                         true
                     } else if (dir == View.FOCUS_DOWN) {
+                        // Resolve next focus target below trigger while layout hierarchy is intact, then collapse cleanly.
                         val nextDown = FocusFinder.getInstance().findNextFocus(panel, triggerView, View.FOCUS_DOWN)
-                        if (nextDown != null && nextDown !== triggerView) {
-                            nextDown.requestFocus()
-                            true
+                            ?.takeIf { !isInside(it, targetBox) && it !== triggerView }
+                        collapseSubMenu(targetBox)
+                        val resolved = nextDown ?: FocusFinder.getInstance().findNextFocus(panel, triggerView, View.FOCUS_DOWN)
+                        if (resolved != null && resolved !== triggerView) {
+                            resolved.requestFocus()
                         } else {
                             triggerView.requestFocus()
-                            true
                         }
+                        true
                     } else false
                 }
 
                 targetBox.post {
+                    val parentScroll = panel.parent as? ScrollView
+                    if (parentScroll != null) {
+                        val bottomMargin = LayoutMetrics.dp(ctx, 18)
+                        val desiredBottom = targetBox.bottom + bottomMargin
+                        val visibleBottom = parentScroll.scrollY + parentScroll.height
+                        if (desiredBottom > visibleBottom) {
+                            parentScroll.smoothScrollTo(0, (desiredBottom - parentScroll.height).coerceAtLeast(0))
+                        } else if (triggerView.top < parentScroll.scrollY) {
+                            parentScroll.smoothScrollTo(0, (triggerView.top - bottomMargin).coerceAtLeast(0))
+                        }
+                    }
                     findSavedOption()?.requestFocus()
                 }
             } else {
@@ -129,7 +152,8 @@ object StyleCustomizePanel {
             }
         }
         panel.viewTreeObserver.addOnGlobalFocusChangeListener(focusWatcher)
-        // 1. User Profile & Studio Shortcuts (minimum 2 columns, smooth airflow width scaling).
+
+        // 1. User Profile & Studio Shortcuts.
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "USER PROFILE & STUDIO")
         val hiddenCount = settings.getHiddenApps().size
         val greetSub = settings.greetingPhrase.ifBlank { "Auto Time" }
@@ -148,28 +172,52 @@ object StyleCustomizePanel {
         val summaryCols = MoodPresets.computeDynamicColumns(ctx, settings.panelWidthPct, Themes.MIN_SUMMARY_CARD_DP, 2)
         addDynamicRowGrid(panel, userStudioItems, summaryCols, tileH, gapH, gapV)
 
-        // 2. Mood Presets (updates committed baseline immediately so all panels reflect applied mood).
-        PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "MOOD PRESETS")
-        val moodBlock = MoodPresets.buildPresetCards(
+        // 2. Mood Presets (inline expandable horizontal sub-menu) & Clock Widget Settings.
+        PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "MOOD & CLOCK STUDIO")
+        val moodSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
+
+        lateinit var moodCard: LinearLayout
+        lateinit var findSavedMood: () -> View?
+        moodCard = makeExpandableTile(
+            ctx, settings, "🎭", "Mood Presets",
+            { MoodPresets.findMatchingPreset(settings)?.title ?: "${Themes.getTheme(settings.tileColor).name} Mix" }
+        ) {
+            openSubMenuWithFocus(moodSubMenu, moodCard, findSavedMood)
+        }.apply { tag = "customize_mood_btn" }
+
+        val clockTile = makeActionTile(
+            ctx, settings, "🕰️", "Clock Widget", "Styles & Weather"
+        ) { onOpenClockSettings() }.apply { tag = PanelHub.TAG_CLOCK_TRIGGER }
+
+        addDynamicRowGrid(panel, listOf(moodCard, clockTile), summaryCols, tileH, gapH, gapV)
+
+        val (syncMoodCards, moodLookup) = InlineStyleSubMenus.populateMoodPresets(
             ctx = ctx,
+            box = moodSubMenu,
             settings = settings,
-            onLiveRefresh = onLiveRefresh,
-            onPresetCommitted = {
+            gapH = gapH,
+            getCommittedState = {
+                arrayOf(savedTheme, savedAccent, savedAccentName, savedMotion, savedScene)
+            },
+            onCommitBaseline = {
+                savedTheme = settings.tileColor
                 savedAccent = settings.accentColor
                 savedAccentName = settings.accentName
-                savedTheme = settings.tileColor
                 savedMotion = settings.motionStyle
-                onRefreshPanel()
-            }
-        )
-        panel.addView(moodBlock, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
-
-        panel.addView(
-            PanelSurfaceKit.makeActionRow(ctx, settings, "🕰️", "Clock Widget Settings", "Styles, location & live preview") {
-                onOpenClockSettings()
+                savedScene = settings.liveWallpaperMode
             },
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV }
+            onRestoreBaseline = {
+                settings.tileColor = savedTheme
+                settings.accentColor = savedAccent
+                settings.accentName = savedAccentName
+                settings.motionStyle = savedMotion
+                settings.liveWallpaperMode = savedScene
+                onLiveRefresh()
+            },
+            onLiveRefresh = onLiveRefresh
         )
+        findSavedMood = moodLookup
+        panel.addView(moodSubMenu, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
 
         // 3. Display & Shelf Layout triggers + horizontal auto-closing sub-menus.
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "DISPLAY & SHELF LAYOUT")
@@ -248,6 +296,7 @@ object StyleCustomizePanel {
             onCommit = { savedNameplate = it; settings.nameplateMode = it; onLiveRefresh(); collapseSubMenu(nameplateSubMenu); nameplateCard.requestFocus() }
         )
         panel.addView(nameplateSubMenu, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
+
         // 5. Accent Aura, Motion Style & Glass Palette horizontal sub-menus.
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "ACCENT, MOTION & PALETTE")
         val accentSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
@@ -306,7 +355,7 @@ object StyleCustomizePanel {
         findSavedPalette = paletteLookup
         panel.addView(paletteSubMenu, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV * 2 })
 
-        val unifiedStyleListener: () -> Unit = { syncMotion(); syncSwatches(); syncOrbs() }
+        val unifiedStyleListener: () -> Unit = { syncMoodCards(); syncMotion(); syncSwatches(); syncOrbs() }
         settings.addStyleListener(unifiedStyleListener)
 
         panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -318,6 +367,7 @@ object StyleCustomizePanel {
                 if (settings.accentColor != savedAccent) { settings.accentColor = savedAccent; settings.accentName = savedAccentName; restored = true }
                 if (settings.tileColor != savedTheme) { settings.tileColor = savedTheme; restored = true }
                 if (settings.motionStyle != savedMotion) { settings.motionStyle = savedMotion; restored = true }
+                if (settings.liveWallpaperMode != savedScene) { settings.liveWallpaperMode = savedScene; restored = true }
                 if (settings.tileSize != savedTileSize) { settings.tileSize = savedTileSize; restored = true }
                 if (settings.tileShape != savedTileShape) { settings.tileShape = savedTileShape; restored = true }
                 if (settings.nameplateMode != savedNameplate) { settings.nameplateMode = savedNameplate; restored = true }
@@ -348,6 +398,8 @@ object StyleCustomizePanel {
         "eye" -> PanelSurfaceKit.IconBadgeStyle("eye", Color.rgb(255, 112, 168), Color.rgb(255, 182, 88))
         "sparkle" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(255, 206, 72), Color.rgb(255, 118, 152))
         "image" -> PanelSurfaceKit.IconBadgeStyle("image", Color.rgb(68, 232, 188), Color.rgb(88, 172, 255))
+        "🎭" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(198, 118, 255), Color.rgb(72, 224, 248))
+        "🕰️" -> PanelSurfaceKit.IconBadgeStyle("clock", Color.rgb(188, 128, 255), Color.rgb(255, 118, 182))
         "📐" -> PanelSurfaceKit.IconBadgeStyle("grid", Color.rgb(72, 218, 255), Color.rgb(112, 245, 192))
         "◫" -> PanelSurfaceKit.IconBadgeStyle("tv", Color.rgb(188, 128, 255), Color.rgb(92, 198, 255))
         "❖" -> PanelSurfaceKit.IconBadgeStyle("apps", Color.rgb(255, 132, 188), Color.rgb(172, 98, 255))
@@ -517,7 +569,7 @@ object StyleCustomizePanel {
         }
 
         val updateLivePreview = {
-            val name = settings.userName.ifBlank { "Shree" }
+            val name = settings.userName.ifBlank { "TV" }
             val textOut = when (selectedStyle) {
                 "minimal" -> "☀️  $name"
                 "welcome" -> "✨  Welcome Back, $name"

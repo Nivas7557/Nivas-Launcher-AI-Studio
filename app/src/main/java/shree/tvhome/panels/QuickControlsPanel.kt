@@ -58,13 +58,13 @@ object QuickControlsPanel {
         val curBright = PictureAudioPanel.getCurrentBrightnessPct(ctx)
         val activeAudio = DeviceSpecs.getAudioOutputs(ctx).lastOrNull()?.typeName
             ?: DeviceSpecs.mapAudioDeviceType(0)
-        val connectedWifi = Themes.getConnectedSsid(ctx)
+        val netSnap = DeviceSpecs.getActiveNetworkSnapshot(ctx)
 
         // Assemble quick action tiles dynamically based on available TV hardware and inputs.
         val dynamicTiles = buildList {
             add(QuickTileSpec("☀", "Display & Picture", "${settings.pictureMode} • $curBright%", PanelHub.MODE_SUB_PICTURE))
             add(QuickTileSpec("🔊", "Sound & Audio", activeAudio, PanelHub.MODE_SUB_SOUND))
-            add(QuickTileSpec("📶", "Wi-Fi Network", connectedWifi, PanelHub.MODE_WIFI))
+            add(QuickTileSpec("📶", "Network", netSnap.transportLabel, PanelHub.MODE_WIFI))
 
             if (DeviceSpecs.hasBluetoothHardware(ctx)) {
                 add(QuickTileSpec("🔵", "Bluetooth", "Remotes & Audio", PanelHub.MODE_SUB_BLUETOOTH))
@@ -178,17 +178,19 @@ object QuickControlsPanel {
             PictureAudioPanel.applyBrightness(ctx, p)
         }
 
-        if (!DeviceSpecs.isVolumeFixed(ctx)) {
-            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            val maxVol = am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15
-            val curVol = am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 10
-            val volPct = ((curVol * 100f) / maxOf(1, maxVol)).toInt()
-            PanelSurfaceKit.addGlossyPillSlider(ctx, panel, settings, "🔊", "Master Volume", volPct) { p ->
-                am?.setStreamVolume(
-                    AudioManager.STREAM_MUSIC,
-                    ((p / 100f) * maxVol).toInt(),
-                    AudioManager.FLAG_SHOW_UI
-                )
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (am != null && !DeviceSpecs.isVolumeFixed(ctx)) {
+            val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (maxVol > 0) {
+                val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                val volPct = ((curVol * 100f) / maxVol).toInt().coerceIn(0, 100)
+                PanelSurfaceKit.addGlossyPillSlider(ctx, panel, settings, "🔊", "Master Volume", volPct) { p ->
+                    am.setStreamVolume(
+                        AudioManager.STREAM_MUSIC,
+                        ((p / 100f) * maxVol).toInt().coerceIn(0, maxVol),
+                        AudioManager.FLAG_SHOW_UI
+                    )
+                }
             }
         }
         // Eye Comfort & Sleep Timer section updating rows in-place so D-Pad focus stays natural.

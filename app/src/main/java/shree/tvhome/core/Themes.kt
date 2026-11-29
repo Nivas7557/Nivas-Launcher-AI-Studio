@@ -154,9 +154,9 @@ object Themes {
         )
     )
     val TILE_SIZES = listOf(
-        TileSizeSpec("small", "Small", badgeDp = 64, desiredGridDp = 86, hiddenScale = 0.75f),
-        TileSizeSpec("medium", "Medium", badgeDp = 78, desiredGridDp = 104, hiddenScale = 0.85f),
-        TileSizeSpec("large", "Large", badgeDp = 94, desiredGridDp = 124, hiddenScale = 0.96f)
+        TileSizeSpec("small", "Small", badgeDp = 64, desiredGridDp = 128, hiddenScale = 0.78f),
+        TileSizeSpec("medium", "Medium", badgeDp = 78, desiredGridDp = 152, hiddenScale = 0.88f),
+        TileSizeSpec("large", "Large", badgeDp = 94, desiredGridDp = 182, hiddenScale = 0.98f)
     )
     val GREETING_STYLES = listOf(
         GreetingStyleSpec("timeOfDay", "Time of Day", "Good Morning / Evening"),
@@ -171,9 +171,9 @@ object Themes {
     )
     val TILE_SHAPES = listOf(
         OptionSpec("squircle", "Squircle"),
-        OptionSpec("circle", "Circle"),
+        OptionSpec("circle", "Capsule"),
         OptionSpec("heart", "Heart"),
-        OptionSpec("rounded", "Classic")
+        OptionSpec("rounded", "Banner")
     )
     // WMO weather code mappings shared across ClockWeatherCardDesign and backdrop weather aura.
     val WEATHER_VISUAL_SPECS = listOf(
@@ -359,12 +359,22 @@ object Themes {
     fun getAccentByName(name: String?): Int = name?.lowercase()?.let { accentByKeyOrLabelMap[it]?.color } ?: ACCENTS.first().color
     fun getConnectedSsid(ctx: Context): String {
         return try {
+            val cm = ctx.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && cm != null) {
+                val activeNet = cm.activeNetwork
+                val caps = if (activeNet != null) cm.getNetworkCapabilities(activeNet) else null
+                if (caps != null && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+                    return ""
+                }
+            }
             val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             @Suppress("DEPRECATION")
-            val raw = wm?.connectionInfo?.ssid?.replace("\"", "") ?: ""
-            if (raw.isNotEmpty() && raw != "<unknown ssid>") raw else "Wi-Fi"
+            val info = wm?.connectionInfo
+            @Suppress("DEPRECATION")
+            val raw = info?.ssid?.replace("\"", "")?.trim() ?: ""
+            if (raw.isNotEmpty() && raw != "<unknown ssid>" && (info?.networkId ?: -1) != -1) raw else ""
         } catch (_: Exception) {
-            "Wi-Fi"
+            ""
         }
     }
 }

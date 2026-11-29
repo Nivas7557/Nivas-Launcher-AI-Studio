@@ -14,6 +14,7 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.animation.LinearInterpolator
@@ -109,8 +110,18 @@ class HomeScreen(
             setOnFocusChangeListener { v, f -> AnimationController.animateFocus(v, f, settings.motionStyle, 1.06f, 4f) }
             setOnClickListener { closeHiddenRibbon() }
         }
-        hiddenHeader.addView(closeHiddenBtn, LayoutParams(-2, -2).apply { leftMargin = ribbonPadH })
-        hiddenSection.addView(hiddenHeader)
+        hiddenHeader.addView(closeHiddenBtn, LayoutParams(-2, -2).apply { leftMargin = LayoutMetrics.dp(context, 10) })
+        hiddenHeader.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.argb(85, 255, 95, 125), Color.argb(65, 32, 24, 58))
+        ).apply {
+            cornerRadius = LayoutMetrics.dpF(context, 999f)
+            setStroke(LayoutMetrics.dp(context, 1), Color.argb(120, 255, 140, 165))
+        }
+        hiddenSection.addView(hiddenHeader, LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = LayoutMetrics.dp(context, 6)
+        })
         val hiddenHScroll = HorizontalScrollView(context).apply {
             isFocusable = false
             isHorizontalScrollBarEnabled = false
@@ -133,16 +144,16 @@ class HomeScreen(
             clipToPadding = false
         }
         val favHeader = AppsShelfDesign.createHeader(context, "FAVORITES & QUICK ACCESS", isFavoritesRow = true, settings = settings).apply {
-            val fPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.010f, minDp = 8, maxDp = 14, horizontal = true)
-            val fPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 4, maxDp = 8, horizontal = false)
+            val fPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 14, maxDp = 20, horizontal = true)
+            val fPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 5, maxDp = 8, horizontal = false)
             setPadding(fPadH, fPadV, fPadH, fPadV)
             val syncFavHeader = {
                 val glassCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(LayoutMetrics.withAlpha(glassCols.first(), 105), LayoutMetrics.withAlpha(glassCols.last(), 90))
+                    intArrayOf(LayoutMetrics.withAlpha(glassCols.first(), 78), LayoutMetrics.withAlpha(glassCols.last(), 64))
                 ).apply {
-                    cornerRadius = LayoutMetrics.dpF(context, 12f)
+                    cornerRadius = LayoutMetrics.dpF(context, 999f)
                     setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(settings.accentColor, 95))
                 }
             }
@@ -154,7 +165,10 @@ class HomeScreen(
             })
         }
         favCount = favHeader.findViewWithTag("count_tv")
-        favSection.addView(favHeader)
+        favSection.addView(favHeader, LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = LayoutMetrics.dp(context, 6)
+        })
         val favHScroll = HorizontalScrollView(context).apply {
             isFocusable = false
             isHorizontalScrollBarEnabled = false
@@ -168,9 +182,8 @@ class HomeScreen(
             clipToPadding = false
         }
         favHScroll.addView(favRow)
-        favSection.addView(favHScroll)
-        val favBandMaxH = LayoutMetrics.dynamicSpace(context, ratio = Themes.FAV_BAND_HEIGHT_RATIO, minDp = 112, maxDp = 162, horizontal = false)
-        bodyContainer.addView(favSection, LayoutParams(-1, favBandMaxH).apply { bottomMargin = bandGap })
+        favSection.addView(favHScroll, LayoutParams(-1, -2))
+        bodyContainer.addView(favSection, LayoutParams(-1, -2).apply { bottomMargin = bandGap })
 
         val shelfPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 12, maxDp = 22, horizontal = true)
         val shelfPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 18, horizontal = false)
@@ -270,11 +283,9 @@ class HomeScreen(
             override fun onAttachedToWindow() {
                 super.onAttachedToWindow()
                 val listener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
-                    targetFocusCol = if (newFocus is FocusAppGlowDesign) {
-                        newFocus.getDominantGlowColor()
-                    } else {
-                        settings.accentColor
-                    }
+                    val glowView = (newFocus as? FocusAppGlowDesign)
+                        ?: newFocus?.findViewWithTag<FocusAppGlowDesign>("banner_surface")
+                    targetFocusCol = glowView?.getDominantGlowColor() ?: settings.accentColor
                 }
                 focusGlowListener = listener
                 viewTreeObserver.addOnGlobalFocusChangeListener(listener)
@@ -327,24 +338,24 @@ class HomeScreen(
             override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(invalidateWell) }
         })
 
-        // Airy translucent header ribbon inside the transparent shelf frame.
+        // Airy centered frosted pill ribbon inside the 100% transparent shelf frame.
         val allHeader = AppsShelfDesign.createHeader(
             context, "ALL APPS", isFavoritesRow = false, settings = settings, onSortChanged = onSortChanged
         ).apply {
-            val rPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 16, horizontal = true)
-            val rPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.006f, minDp = 5, maxDp = 9, horizontal = false)
+            val rPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 14, maxDp = 22, horizontal = true)
+            val rPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 5, maxDp = 8, horizontal = false)
             setPadding(rPadH, rPadV, rPadH, rPadV)
             val syncRibbonBg = {
                 val glassCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
                     intArrayOf(
-                        LayoutMetrics.withAlpha(glassCols.first(), 105),
-                        LayoutMetrics.withAlpha(glassCols.last(), 90)
+                        LayoutMetrics.withAlpha(glassCols.first(), 78),
+                        LayoutMetrics.withAlpha(glassCols.last(), 64)
                     )
                 ).apply {
-                    cornerRadius = LayoutMetrics.dpF(context, 14f)
-                    setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(settings.accentColor, 115))
+                    cornerRadius = LayoutMetrics.dpF(context, 999f)
+                    setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(settings.accentColor, 105))
                 }
             }
             syncRibbonBg()
@@ -355,7 +366,10 @@ class HomeScreen(
             })
         }
         allCount = allHeader.findViewWithTag("count_tv")
-        embeddedShelfWell.addView(allHeader, LayoutParams(-1, -2).apply { bottomMargin = shelfPadV / 2 })
+        embeddedShelfWell.addView(allHeader, LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = shelfPadV / 2
+        })
         appGrid = LinearLayout(context).apply {
             orientation = VERTICAL
             clipChildren = true

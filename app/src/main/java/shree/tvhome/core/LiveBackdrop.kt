@@ -155,21 +155,45 @@ object LiveBackdrop {
     private var baseZoom = 1.08f
     private var baseOffsetY = 0
 
-    // Detaches and recycles any previously loaded wallpaper bitmap before applying a new backdrop.
-    private fun releasePreviousWallpaper() {
-        activeWallpaperView?.get()?.setImageDrawable(null)
-        activeWallpaperView = null
+    // Returns true when the backdrop is currently rendering the live canvas and target mode is also live canvas.
+    fun canUpdateCanvasInPlace(root: FrameLayout, settings: AppSettings): Boolean {
+        val wp = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
+        val existingCanvas = activeCanvasView?.get()
+        return wp == null && existingCanvas != null && existingCanvas.parent === root
+    }
+
+    // Releases previous backdrop views from root and recycles any decoded wallpaper bitmap safely.
+    private fun releasePreviousWallpaper(root: FrameLayout) {
+        activeWallpaperView?.get()?.let { oldImg ->
+            oldImg.setImageDrawable(null)
+            (oldImg.parent as? FrameLayout)?.removeView(oldImg)
+                ?: root.removeView(oldImg)
+        }
+        activePhotoAuraView?.get()?.let { oldAura ->
+            (oldAura.parent as? FrameLayout)?.removeView(oldAura)
+                ?: root.removeView(oldAura)
+        }
+        activeCanvasView?.get()?.let { oldCanvas ->
+            (oldCanvas.parent as? FrameLayout)?.removeView(oldCanvas)
+                ?: root.removeView(oldCanvas)
+        }
         activeWallpaperBitmap?.let { bmp ->
             if (!bmp.isRecycled) bmp.recycle()
         }
         activeWallpaperBitmap = null
-    }
-
-    // Applies either a sampled user gallery image or the live animated canvas backdrop.
-    fun apply(ctx: Context, root: FrameLayout, settings: AppSettings) {
-        releasePreviousWallpaper()
+        activeWallpaperView = null
         activePhotoAuraView = null
         activeCanvasView = null
+    }
+
+    // Applies either a sampled user gallery image or the live animated canvas backdrop cleanly.
+    fun apply(ctx: Context, root: FrameLayout, settings: AppSettings) {
+        if (canUpdateCanvasInPlace(root, settings)) {
+            activeCanvasView?.get()?.updateConfig()
+            return
+        }
+
+        releasePreviousWallpaper(root)
 
         val wallpaper = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
         if (wallpaper != null) {
@@ -210,7 +234,7 @@ object LiveBackdrop {
         }
     }
 
-    // Decodes a sampled RGB_565 bitmap scaled to display size using Room-cached sample bounds to cut RAM and I/O.
+    // Decodes a sampled RGB_565 bitmap scaled to display size using SQLite-cached sample bounds to cut RAM and I/O.
     private fun decodeSampledBitmapFromUri(ctx: Context, uri: Uri, settings: AppSettings): Bitmap? {
         return try {
             val dm = ctx.resources.displayMetrics
@@ -258,7 +282,12 @@ object LiveBackdrop {
 
     fun updateThemeAndAccent(root: FrameLayout, settings: AppSettings) {
         if (settings.prefs.getString(AppSettings.PREF_WALLPAPER, null) == null) {
-            activeCanvasView?.get()?.updateConfig()
+            val canvasView = activeCanvasView?.get()
+            if (canvasView != null && canvasView.parent === root) {
+                canvasView.updateConfig()
+            } else {
+                apply(root.context, root, settings)
+            }
         } else {
             activePhotoAuraView?.get()?.invalidate()
         }
@@ -282,8 +311,9 @@ object LiveBackdrop {
             val hr = cal.get(Calendar.HOUR_OF_DAY)
             return when (hr) {
                 in 6..10 -> MODE_MORNING
-                in 11..15 -> MODE_PASTEL
+                in 11..15 -> MODE_AQUA
                 in 16..18 -> MODE_SUNSET
+                in 19..21 -> MODE_PASTEL
                 else -> MODE_COSMOS
             }
         }
@@ -299,9 +329,9 @@ object LiveBackdrop {
         return Color.argb(a, r, g, b)
     }
 
-    private fun tintWithAccent(colors: IntArray, accent: Int): IntArray {
+    private fun tintSubtleAccent(colors: IntArray, accent: Int, weight: Float = 0.14f): IntArray {
         return colors.mapIndexed { idx, col ->
-            if (idx == 0) blendColor(col, accent, 0.24f) else col
+            if (idx == 0) blendColor(col, accent, weight) else col
         }.toIntArray()
     }
 
@@ -353,7 +383,7 @@ object LiveBackdrop {
         }
     }
 
-    // Multi-layered zero-allocation atmospheric canvas rendering all 6 living TV scenes.
+    // Multi-layered zero-allocation atmospheric canvas rendering all 6 unmistakable living TV scenes.
     private class DynamicCanvasView(
         ctx: Context,
         private val settings: AppSettings
@@ -366,20 +396,23 @@ object LiveBackdrop {
         private val layer1Paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val layer2Paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val layer3Paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val silhouettePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val shimmerStripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             strokeCap = Paint.Cap.ROUND
         }
-        private val moonDiscPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val moonHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-        private val craterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(36, 165, 185, 225) }
+        private val ringAccentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
         private val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         private val shaderMatrix1 = Matrix()
         private val shaderMatrix2 = Matrix()
         private val wavePath = Path()
         private val starPath = Path()
+        private val ridgePath = Path()
         private val cal = Calendar.getInstance()
         private var flowAnim: ValueAnimator? = null
         private var transitionAnim: ValueAnimator? = null
@@ -407,14 +440,14 @@ object LiveBackdrop {
             Color.rgb(218, 198, 255)
         )
 
-        private val particles = List(54) { i ->
+        private val particles = List(58) { i ->
             val rnd = Random(i * 997 + 17)
             val d = resources.displayMetrics.density
             Particle(
                 0.02f + rnd.nextFloat() * 0.96f,
                 0.02f + rnd.nextFloat() * 0.92f,
-                (1.5f + rnd.nextFloat() * 3.5f) * d,
-                0.8f + rnd.nextFloat() * 2.5f,
+                (1.4f + rnd.nextFloat() * 3.2f) * d,
+                0.8f + rnd.nextFloat() * 2.4f,
                 rnd.nextFloat() * 12f,
                 starPalette[i % starPalette.size]
             )
@@ -441,7 +474,7 @@ object LiveBackdrop {
             transitionAnim?.cancel()
             transitionAlpha = 1f
             transitionAnim = ValueAnimator.ofFloat(1f, 0f).apply {
-                duration = 1400L
+                duration = 950L
                 addUpdateListener {
                     transitionAlpha = it.animatedValue as Float
                     invalidate()
@@ -465,7 +498,7 @@ object LiveBackdrop {
             }
             flowAnim?.cancel()
             flowAnim = ValueAnimator.ofFloat(0f, 6.28318f).apply {
-                duration = 24000L
+                duration = 22000L
                 repeatCount = ValueAnimator.INFINITE
                 interpolator = LinearInterpolator()
                 addUpdateListener {
@@ -476,8 +509,11 @@ object LiveBackdrop {
                         val curMin = cal.get(Calendar.MINUTE)
                         if (curMin != lastCalculatedMinute) {
                             lastCalculatedMinute = curMin
-                            activeEffectiveMode = resolveEffectiveMode(context, settings, cal)
-                            buildShaders(width, height)
+                            val newEff = resolveEffectiveMode(context, settings, cal)
+                            if (newEff != activeEffectiveMode) {
+                                activeEffectiveMode = newEff
+                                buildShaders(width, height)
+                            }
                         }
                     }
                     invalidate()
@@ -504,67 +540,36 @@ object LiveBackdrop {
             }
         }
 
-        private fun getAutoSkyPalette(): IntArray {
-            cal.timeInMillis = System.currentTimeMillis()
-            val totalMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-            lastCalculatedMinute = cal.get(Calendar.MINUTE)
-
-            val morning = getScene(MODE_MORNING).skyColors
-            val pastel = getScene(MODE_PASTEL).skyColors
-            val sunset = getScene(MODE_SUNSET).skyColors
-            val night = getScene(MODE_COSMOS).skyColors
-
-            val (from, to, ratio) = when {
-                totalMins in 300..419 -> Triple(night, morning, (totalMins - 300) / 120f)
-                totalMins in 420..659 -> Triple(morning, pastel, (totalMins - 420) / 240f)
-                totalMins in 660..959 -> Triple(pastel, sunset, (totalMins - 660) / 300f)
-                totalMins in 960..1139 -> Triple(sunset, night, (totalMins - 960) / 180f)
-                else -> Triple(night, night, 0f)
-            }
-            return intArrayOf(
-                blendColor(from[0], to[0], ratio),
-                blendColor(from[1], to[1], ratio),
-                blendColor(from[2], to[2], ratio)
-            )
-        }
-
-        // Pre-builds all scene-specific layer shaders once per size/config change so onDraw allocates nothing.
+        // Pre-builds crisp scene shaders and cached skyline/ridge paths once per size or mode change.
         private fun buildShaders(w: Int, h: Int) {
             if (w <= 0 || h <= 0) return
             val wf = w.toFloat()
             val hf = h.toFloat()
             val requestedMode = settings.liveWallpaperMode
             val accentColor = settings.accentColor
-            val isAuto = requestedMode == MODE_SMART || requestedMode == MODE_AUTO_TIME
             val spec = getScene(activeEffectiveMode)
             val cacheKey = cacheRepo.buildBackdropKey(requestedMode, activeEffectiveMode, accentColor, null)
-            val cachedConfig = cacheRepo.getCachedBackdropFast(cacheKey)
 
-            val activeSky = if (isAuto && spec.renderStyle != "rain" && spec.renderStyle != "abyssal") {
-                getAutoSkyPalette()
-            } else if (cachedConfig != null && cachedConfig.renderStyle == spec.renderStyle) {
-                cachedConfig.skyColorsArray()
-            } else {
-                spec.skyColors
-            }
+            val activeSky = spec.skyColors
             skyPaint.shader = LinearGradient(
-                0f, 0f, wf * 0.35f, hf, activeSky,
-                floatArrayOf(0f, 0.54f, 1f), Shader.TileMode.CLAMP
+                0f, 0f, wf * 0.25f, hf, activeSky,
+                floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
             )
 
-            val orb1Colors = cachedConfig?.takeIf { it.accentColor == accentColor }?.primaryGlowArray()
-                ?: tintWithAccent(spec.primaryGlowColors, accentColor)
-            val orb2Colors = cachedConfig?.takeIf { it.accentColor == accentColor }?.secondaryGlowArray()
-                ?: tintWithAccent(spec.secondaryGlowColors, accentColor)
+            // Keep ambient corner orbs soft so scenic silhouettes and particles pop cleanly without haze washout.
+            val orb1Colors = tintSubtleAccent(spec.primaryGlowColors, accentColor, 0.14f)
+            val orb2Colors = tintSubtleAccent(spec.secondaryGlowColors, accentColor, 0.14f)
+            orb1Paint.alpha = 115
+            orb2Paint.alpha = 105
 
-            val orb1X = if (spec.renderStyle == "eclipse") wf * 0.54f else wf * 0.26f
-            val orb1Y = if (spec.renderStyle == "eclipse") hf * 0.18f else hf * 0.24f
+            val orb1X = if (spec.renderStyle == "eclipse") wf * 0.62f else wf * 0.22f
+            val orb1Y = if (spec.renderStyle == "eclipse") hf * 0.24f else hf * 0.22f
             orb1Paint.shader = RadialGradient(
-                orb1X, orb1Y, wf * 0.64f,
+                orb1X, orb1Y, wf * 0.56f,
                 orb1Colors, null, Shader.TileMode.CLAMP
             )
             orb2Paint.shader = RadialGradient(
-                wf * 0.80f, hf * 0.78f, wf * 0.60f,
+                wf * 0.82f, hf * 0.78f, wf * 0.52f,
                 orb2Colors, null, Shader.TileMode.CLAMP
             )
 
@@ -603,127 +608,142 @@ object LiveBackdrop {
             }
 
             vignettePaint.shader = RadialGradient(
-                wf * 0.5f, hf * 0.5f, wf * 0.82f,
-                intArrayOf(Color.TRANSPARENT, Color.argb(105, 4, 8, 18)),
-                floatArrayOf(0.54f, 1f),
+                wf * 0.5f, hf * 0.5f, wf * 0.86f,
+                intArrayOf(Color.TRANSPARENT, Color.argb(120, 2, 6, 14)),
+                floatArrayOf(0.55f, 1f),
                 Shader.TileMode.CLAMP
             )
 
+            ridgePath.reset()
             when (spec.renderStyle) {
                 "aurora" -> {
                     layer1Paint.shader = LinearGradient(
-                        0f, hf * 0.10f, 0f, hf * 0.56f,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(115, 42, 248, 188), Color.argb(48, 62, 178, 255), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.36f, 0.72f, 1f),
+                        0f, hf * 0.08f, 0f, hf * 0.62f,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(175, 36, 250, 185), Color.argb(72, 48, 178, 255), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.34f, 0.72f, 1f),
                         Shader.TileMode.CLAMP
                     )
                     layer2Paint.shader = LinearGradient(
-                        0f, hf * 0.22f, 0f, hf * 0.68f,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(95, 142, 84, 255), Color.argb(38, 48, 238, 212), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.38f, 0.75f, 1f),
+                        0f, hf * 0.16f, 0f, hf * 0.70f,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(150, 152, 82, 255), Color.argb(56, 38, 232, 212), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.38f, 0.74f, 1f),
                         Shader.TileMode.CLAMP
                     )
                     layer3Paint.shader = LinearGradient(
-                        0f, hf * 0.72f, 0f, hf,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(65, 38, 218, 188)),
+                        0f, hf * 0.78f, 0f, hf,
+                        intArrayOf(Color.argb(40, 28, 210, 178), Color.argb(155, 6, 18, 42)),
                         null, Shader.TileMode.CLAMP
                     )
+                    // Build crisp northern mountain silhouette along the lower horizon.
+                    silhouettePaint.color = Color.argb(235, 6, 14, 30)
+                    ridgePath.moveTo(0f, hf * 0.84f)
+                    ridgePath.lineTo(wf * 0.14f, hf * 0.71f)
+                    ridgePath.lineTo(wf * 0.28f, hf * 0.79f)
+                    ridgePath.lineTo(wf * 0.44f, hf * 0.68f)
+                    ridgePath.lineTo(wf * 0.60f, hf * 0.77f)
+                    ridgePath.lineTo(wf * 0.78f, hf * 0.66f)
+                    ridgePath.lineTo(wf * 0.92f, hf * 0.76f)
+                    ridgePath.lineTo(wf, hf * 0.72f)
+                    ridgePath.lineTo(wf, hf)
+                    ridgePath.lineTo(0f, hf)
+                    ridgePath.close()
                 }
                 "nebula" -> {
                     layer1Paint.shader = SweepGradient(
-                        wf * 0.48f, hf * 0.45f,
+                        wf * 0.56f, hf * 0.44f,
                         intArrayOf(
-                            Color.TRANSPARENT, Color.argb(85, 224, 68, 185), Color.TRANSPARENT,
-                            Color.argb(92, 54, 198, 248), Color.argb(65, 148, 72, 245), Color.TRANSPARENT
+                            Color.TRANSPARENT, Color.argb(135, 238, 64, 192), Color.TRANSPARENT,
+                            Color.argb(145, 42, 208, 255), Color.argb(115, 142, 68, 250), Color.TRANSPARENT
                         ),
-                        floatArrayOf(0f, 0.20f, 0.42f, 0.62f, 0.82f, 1f)
+                        floatArrayOf(0f, 0.18f, 0.40f, 0.60f, 0.82f, 1f)
                     )
                     layer2Paint.shader = RadialGradient(
-                        wf * 0.48f, hf * 0.45f, wf * 0.44f,
-                        intArrayOf(Color.argb(120, 178, 86, 255), Color.argb(48, 48, 198, 245), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+                        wf * 0.56f, hf * 0.44f, wf * 0.34f,
+                        intArrayOf(Color.argb(175, 255, 224, 255), Color.argb(115, 178, 72, 255), Color.argb(42, 36, 192, 245), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.22f, 0.60f, 1f), Shader.TileMode.CLAMP
                     )
                     layer3Paint.shader = LinearGradient(
-                        0f, hf * 0.12f, wf, hf * 0.88f,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(72, 224, 72, 185), Color.argb(78, 68, 185, 248), Color.TRANSPARENT),
-                        floatArrayOf(0.06f, 0.38f, 0.68f, 0.94f),
+                        0f, hf * 0.14f, wf, hf * 0.86f,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(95, 228, 68, 190), Color.argb(95, 58, 188, 255), Color.TRANSPARENT),
+                        floatArrayOf(0.05f, 0.36f, 0.68f, 0.95f),
                         Shader.TileMode.CLAMP
                     )
                 }
                 "horizon" -> {
-                    val horizonY = hf * 0.62f
+                    val horizonY = hf * 0.60f
                     layer1Paint.shader = RadialGradient(
-                        wf * 0.56f, horizonY, wf * 0.34f,
-                        intArrayOf(Color.argb(225, 255, 232, 138), Color.argb(135, 255, 148, 72), Color.argb(52, 228, 68, 92), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.28f, 0.62f, 1f), Shader.TileMode.CLAMP
+                        wf * 0.62f, horizonY, wf * 0.30f,
+                        intArrayOf(Color.argb(245, 255, 245, 178), Color.argb(185, 255, 165, 72), Color.argb(68, 232, 62, 92), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.24f, 0.58f, 1f), Shader.TileMode.CLAMP
                     )
                     layer2Paint.shader = LinearGradient(
                         0f, horizonY, 0f, hf,
-                        intArrayOf(Color.argb(135, 248, 138, 68), Color.argb(165, 62, 24, 68), Color.argb(185, 18, 12, 38)),
-                        floatArrayOf(0f, 0.42f, 1f), Shader.TileMode.CLAMP
+                        intArrayOf(Color.argb(175, 248, 138, 68), Color.argb(205, 54, 18, 62), Color.argb(235, 14, 10, 32)),
+                        floatArrayOf(0f, 0.38f, 1f), Shader.TileMode.CLAMP
                     )
                     layer3Paint.shader = LinearGradient(
-                        wf * 0.36f, horizonY, wf * 0.76f, horizonY,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(115, 255, 212, 118), Color.TRANSPARENT),
+                        wf * 0.38f, horizonY, wf * 0.86f, horizonY,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(165, 255, 222, 128), Color.TRANSPARENT),
                         null, Shader.TileMode.CLAMP
                     )
                 }
                 "abyssal" -> {
                     layer1Paint.shader = LinearGradient(
-                        0f, 0f, 0f, hf * 0.88f,
-                        intArrayOf(Color.argb(72, 98, 248, 232), Color.argb(26, 48, 198, 235), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+                        0f, 0f, 0f, hf * 0.92f,
+                        intArrayOf(Color.argb(105, 108, 252, 238), Color.argb(38, 42, 204, 242), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP
                     )
                     layer2Paint.shader = LinearGradient(
-                        0f, 0f, 0f, hf * 0.32f,
-                        intArrayOf(Color.argb(95, 125, 248, 242), Color.TRANSPARENT),
+                        0f, 0f, 0f, hf * 0.24f,
+                        intArrayOf(Color.argb(145, 142, 252, 248), Color.TRANSPARENT),
                         null, Shader.TileMode.CLAMP
                     )
                     layer3Paint.shader = RadialGradient(
-                        wf * 0.5f, hf * 0.96f, wf * 0.58f,
-                        intArrayOf(Color.argb(75, 28, 224, 198), Color.TRANSPARENT),
+                        wf * 0.5f, hf * 0.98f, wf * 0.64f,
+                        intArrayOf(Color.argb(110, 24, 232, 205), Color.TRANSPARENT),
                         null, Shader.TileMode.CLAMP
                     )
                 }
                 "rain" -> {
-                    layer1Paint.shader = RadialGradient(
-                        wf * 0.34f, hf * 0.16f, wf * 0.52f,
-                        intArrayOf(Color.argb(72, 118, 188, 235), Color.TRANSPARENT),
-                        null, Shader.TileMode.CLAMP
+                    layer1Paint.shader = LinearGradient(
+                        0f, 0f, 0f, hf * 0.44f,
+                        intArrayOf(Color.argb(215, 8, 16, 32), Color.argb(155, 20, 44, 72), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.56f, 1f), Shader.TileMode.CLAMP
                     )
                     layer2Paint.shader = RadialGradient(
-                        wf * 0.68f, hf * 0.18f, wf * 0.48f,
-                        intArrayOf(Color.argb(125, 195, 232, 255), Color.TRANSPARENT),
-                        null, Shader.TileMode.CLAMP
+                        wf * 0.68f, hf * 0.16f, wf * 0.55f,
+                        intArrayOf(Color.argb(175, 210, 242, 255), Color.argb(65, 118, 192, 245), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
                     )
                     layer3Paint.shader = LinearGradient(
-                        0f, hf * 0.72f, 0f, hf,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(78, 52, 128, 178)),
+                        0f, hf * 0.68f, 0f, hf,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(115, 48, 118, 168)),
                         null, Shader.TileMode.CLAMP
                     )
                 }
                 "eclipse" -> {
-                    val moonX = wf * 0.54f
-                    val moonY = hf * 0.18f
-                    val moonR = 26f * resources.displayMetrics.density
-                    moonDiscPaint.shader = RadialGradient(
-                        moonX - moonR * 0.22f, moonY - moonR * 0.22f, moonR * 1.25f,
-                        intArrayOf(Color.rgb(255, 253, 242), Color.rgb(214, 228, 255), Color.rgb(168, 188, 228)),
-                        null, Shader.TileMode.CLAMP
-                    )
+                    val moonX = wf * 0.62f
+                    val moonY = hf * 0.24f
+                    val moonR = 32f * resources.displayMetrics.density
+                    silhouettePaint.color = Color.rgb(6, 10, 24)
                     layer1Paint.shader = SweepGradient(
                         moonX, moonY,
                         intArrayOf(
-                            Color.argb(185, 255, 212, 112), Color.argb(55, 118, 188, 255),
-                            Color.argb(175, 255, 186, 98), Color.argb(65, 168, 128, 255),
-                            Color.argb(185, 255, 212, 112)
+                            Color.argb(245, 255, 224, 128), Color.argb(95, 118, 188, 255),
+                            Color.argb(235, 255, 188, 92), Color.argb(115, 168, 128, 255),
+                            Color.argb(245, 255, 224, 128)
                         ),
                         null
                     )
                     layer2Paint.shader = RadialGradient(
                         moonX, moonY, moonR * 3.8f,
-                        intArrayOf(Color.argb(135, 255, 228, 152), Color.argb(48, 125, 188, 255), Color.TRANSPARENT),
-                        floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+                        intArrayOf(Color.argb(195, 255, 232, 148), Color.argb(85, 122, 188, 255), Color.TRANSPARENT),
+                        floatArrayOf(0.24f, 0.52f, 1f), Shader.TileMode.CLAMP
+                    )
+                    layer3Paint.shader = LinearGradient(
+                        moonX - moonR * 1.15f, moonY - moonR * 1.15f, moonX + moonR * 0.9f, moonY + moonR * 0.9f,
+                        intArrayOf(Color.argb(220, 255, 244, 210), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.45f), Shader.TileMode.CLAMP
                     )
                 }
             }
@@ -741,8 +761,8 @@ object LiveBackdrop {
                 canvas.drawRect(0f, 0f, w, h, prevSkyPaint)
             }
 
-            val driftX = sin(phase) * w * 0.038f
-            val driftY = cos(phase * 0.8f) * h * 0.026f
+            val driftX = sin(phase) * w * 0.036f
+            val driftY = cos(phase * 0.8f) * h * 0.024f
             canvas.save()
             canvas.translate(driftX, driftY - parallaxY * 0.3f)
             canvas.drawRect(-w * 0.1f, -h * 0.1f, w * 1.1f, h * 1.1f, orb1Paint)
@@ -767,7 +787,7 @@ object LiveBackdrop {
             canvas.drawRect(0f, 0f, w, h, vignettePaint)
         }
 
-        // Draws ambient stars, water shimmer motes, rising bubbles, or multi-depth rain streaks.
+        // Draws crisp stars, water shimmer motes, rising bubbles, or 2-depth rain streaks.
         private fun drawAmbientParticles(canvas: Canvas, w: Float, h: Float, style: String) {
             for (s in particles) {
                 val wave = sin(phase * s.speed + s.offset) * cos(phase * s.speed * 0.6f + s.offset)
@@ -778,7 +798,8 @@ object LiveBackdrop {
 
                 when (style) {
                     "eclipse", "aurora", "nebula" -> {
-                        particlePaint.color = LayoutMetrics.withAlpha(s.hueTint, (pulse * 225).toInt())
+                        if (style == "aurora" && s.yRatio > 0.72f) continue
+                        particlePaint.color = LayoutMetrics.withAlpha(s.hueTint, (pulse * 235).toInt())
                         starPath.reset()
                         val inner = r * 0.22f
                         starPath.moveTo(sx, sy - r)
@@ -793,30 +814,31 @@ object LiveBackdrop {
                         canvas.drawPath(starPath, particlePaint)
                     }
                     "rain" -> {
-                        val dropY = ((s.yRatio + (phase * 0.18f * s.speed)) % 1.0f) * h
-                        val isFront = s.speed > 2.0f
-                        particlePaint.strokeWidth = LayoutMetrics.dpF(context, if (isFront) 1.5f else 0.9f)
-                        particlePaint.color = Color.argb(if (isFront) 115 else 58, 195, 235, 255)
-                        canvas.drawLine(sx, dropY, sx - 6.5f, dropY + if (isFront) 22f else 14f, particlePaint)
+                        val dropY = ((s.yRatio + (phase * 0.22f * s.speed)) % 1.0f) * h
+                        val isFront = s.speed > 1.85f
+                        particlePaint.strokeWidth = LayoutMetrics.dpF(context, if (isFront) 1.6f else 0.9f)
+                        particlePaint.color = Color.argb(if (isFront) 138 else 72, 198, 238, 255)
+                        canvas.drawLine(sx, dropY, sx - 8f, dropY + if (isFront) 26f else 15f, particlePaint)
                     }
                     "abyssal" -> {
-                        val riseY = ((1f - s.yRatio + (phase * 0.045f * s.speed)) % 1.0f) * h
-                        particlePaint.color = Color.argb((pulse * 115).toInt(), 120, 248, 235)
-                        canvas.drawCircle(sx + sin(phase + s.offset) * 10f, riseY, r * 0.78f, particlePaint)
+                        val riseY = ((1f - s.yRatio + (phase * 0.055f * s.speed)) % 1.0f) * h
+                        particlePaint.color = Color.argb((pulse * 135).toInt(), 138, 252, 240)
+                        canvas.drawCircle(sx + sin(phase + s.offset) * 11f, riseY, r * 0.85f, particlePaint)
                     }
                     else -> {
-                        particlePaint.color = Color.argb((pulse * 95).toInt(), 255, 225, 175)
-                        canvas.drawCircle(sx + cos(phase + s.offset) * 6f, sy, r * 0.65f, particlePaint)
+                        particlePaint.color = Color.argb((pulse * 105).toInt(), 255, 226, 178)
+                        canvas.drawCircle(sx + cos(phase + s.offset) * 6f, sy, r * 0.68f, particlePaint)
                     }
                 }
             }
         }
 
-        // Flowing dual aurora borealis curtains with bottom caustic reflection and zero allocations.
+        // Flowing dual aurora borealis curtains with alpine ridge silhouette and glacial lake shimmer.
         private fun drawAuroraCurtains(canvas: Canvas, w: Float, h: Float) {
-            drawWaveRibbon(canvas, w, h, baseRatio = 0.21f, ampRatio = 0.068f, freq = 6.28f, speed = 1.25f, idx = 0, paint = layer1Paint)
-            drawWaveRibbon(canvas, w, h, baseRatio = 0.34f, ampRatio = 0.056f, freq = 7.85f, speed = 1.65f, idx = 2, paint = layer2Paint)
-            canvas.drawRect(0f, h * 0.72f, w, h, layer3Paint)
+            drawWaveRibbon(canvas, w, h, baseRatio = 0.16f, ampRatio = 0.072f, freq = 6.28f, speed = 1.35f, idx = 0, paint = layer1Paint)
+            drawWaveRibbon(canvas, w, h, baseRatio = 0.29f, ampRatio = 0.062f, freq = 7.85f, speed = 1.75f, idx = 2, paint = layer2Paint)
+            canvas.drawPath(ridgePath, silhouettePaint)
+            canvas.drawRect(0f, h * 0.78f, w, h, layer3Paint)
         }
 
         private fun drawWaveRibbon(
@@ -833,95 +855,99 @@ object LiveBackdrop {
                 wavePath.lineTo(x, baseY + yOff)
                 x += step
             }
-            wavePath.lineTo(w, baseY + h * 0.34f)
-            wavePath.lineTo(0f, baseY + h * 0.34f)
+            wavePath.lineTo(w, baseY + h * 0.36f)
+            wavePath.lineTo(0f, baseY + h * 0.36f)
             wavePath.close()
-            shaderMatrix1.setTranslate(0f, sin(phase + idx) * h * 0.025f)
+            shaderMatrix1.setTranslate(0f, sin(phase + idx) * h * 0.028f)
             paint.shader?.setLocalMatrix(shaderMatrix1)
             canvas.drawPath(wavePath, paint)
         }
 
-        // Swirling dual nebula spiral + diagonal dust veil rotated smoothly via cached Matrix.
+        // Swirling galactic nebula spiral + glowing star-core + diagonal cosmic dust bands.
         private fun drawNebulaClouds(canvas: Canvas, w: Float, h: Float) {
             val deg = (phase * 180f / Math.PI.toFloat())
-            shaderMatrix1.setRotate(deg, w * 0.48f, h * 0.45f)
+            shaderMatrix1.setRotate(deg, w * 0.56f, h * 0.44f)
             layer1Paint.shader?.setLocalMatrix(shaderMatrix1)
             canvas.drawRect(0f, 0f, w, h, layer1Paint)
 
             canvas.save()
-            canvas.translate(sin(phase * 0.7f) * 28f, cos(phase * 0.5f) * 18f)
-            canvas.drawRect(-w * 0.05f, -h * 0.05f, w * 1.05f, h * 1.05f, layer2Paint)
+            canvas.translate(sin(phase * 0.75f) * 26f, cos(phase * 0.55f) * 18f)
+            canvas.drawCircle(w * 0.56f, h * 0.44f, w * 0.34f, layer2Paint)
             canvas.drawRect(-w * 0.05f, -h * 0.05f, w * 1.05f, h * 1.05f, layer3Paint)
             canvas.restore()
         }
 
-        // Radiant low horizon sun, warm dusk ocean base, and shimmering water reflection ripples.
+        // Radiant low horizon solar disc, dusk ocean plane, and shimmering golden sun-path ripples.
         private fun drawGoldenHorizon(canvas: Canvas, w: Float, h: Float) {
-            val horizonY = h * 0.62f - parallaxY * 0.2f
-            val sunX = w * 0.56f
-            canvas.drawCircle(sunX, horizonY, w * 0.34f, layer1Paint)
+            val horizonY = h * 0.60f - parallaxY * 0.2f
+            val sunX = w * 0.62f
+            canvas.drawCircle(sunX, horizonY, w * 0.30f, layer1Paint)
             canvas.drawRect(0f, horizonY, w, h, layer2Paint)
+            canvas.drawRect(w * 0.32f, horizonY - 2f, w * 0.92f, horizonY + 3f, layer3Paint)
 
-            shimmerStripPaint.color = Color.argb(95, 255, 224, 138)
-            for (i in 0 until 7) {
-                val ry = horizonY + h * (0.03f + i * 0.048f)
-                val halfSpan = w * (0.14f - i * 0.015f) + sin(phase * 1.6f + i) * w * 0.022f
-                val cxShift = sunX + cos(phase * 1.2f + i * 0.7f) * w * 0.015f
-                shimmerStripPaint.strokeWidth = LayoutMetrics.dpF(context, 2.6f - i * 0.25f)
-                shimmerStripPaint.alpha = (115 - i * 12).coerceAtLeast(25)
+            shimmerStripPaint.color = Color.argb(120, 255, 228, 148)
+            for (i in 0 until 8) {
+                val ry = horizonY + h * (0.025f + i * 0.044f)
+                val halfSpan = w * (0.15f - i * 0.015f) + sin(phase * 1.7f + i) * w * 0.025f
+                val cxShift = sunX + cos(phase * 1.2f + i * 0.7f) * w * 0.014f
+                shimmerStripPaint.strokeWidth = LayoutMetrics.dpF(context, 2.8f - i * 0.25f)
+                shimmerStripPaint.alpha = (135 - i * 13).coerceAtLeast(28)
                 canvas.drawLine(cxShift - halfSpan, ry, cxShift + halfSpan, ry, shimmerStripPaint)
             }
         }
 
-        // Five volumetric swaying underwater light beams + animated surface caustic sheen.
+        // Volumetric swaying underwater sunbeams + rippling surface caustics + seabed glow.
         private fun drawAbyssalLightRays(canvas: Canvas, w: Float, h: Float) {
-            canvas.drawRect(0f, 0f, w, h * 0.32f, layer2Paint)
+            canvas.drawRect(0f, 0f, w, h * 0.24f, layer2Paint)
             for (i in 0 until 5) {
-                val topX = w * (0.12f + i * 0.19f) + sin(phase + i * 0.9f) * 26f
+                val topX = w * (0.14f + i * 0.18f) + sin(phase + i * 0.9f) * 30f
                 wavePath.reset()
-                wavePath.moveTo(topX - w * 0.028f, 0f)
-                wavePath.lineTo(topX + w * 0.038f, 0f)
-                wavePath.lineTo(topX + w * 0.15f, h)
+                wavePath.moveTo(topX - w * 0.024f, 0f)
+                wavePath.lineTo(topX + w * 0.036f, 0f)
+                wavePath.lineTo(topX + w * 0.16f, h)
                 wavePath.lineTo(topX - w * 0.055f, h)
                 wavePath.close()
-                layer1Paint.alpha = (145 + sin(phase * 1.4f + i) * 75).toInt().coerceIn(70, 230)
+                layer1Paint.alpha = (150 + sin(phase * 1.4f + i) * 75).toInt().coerceIn(85, 235)
                 canvas.drawPath(wavePath, layer1Paint)
             }
-            canvas.drawRect(0f, h * 0.55f, w, h, layer3Paint)
+            canvas.drawRect(0f, h * 0.56f, w, h, layer3Paint)
         }
 
-        // Luminous moon with rotating golden-blue eclipse corona and crisp halo.
+        // Dramatic eclipsed dark lunar disc with rotating solar corona ring & outer halo.
         private fun drawRoyalEclipse(canvas: Canvas, w: Float, h: Float) {
-            val moonX = w * 0.54f
-            val moonY = h * 0.18f - parallaxY * 0.35f
-            val moonR = 26f * resources.displayMetrics.density
+            val moonX = w * 0.62f
+            val moonY = h * 0.24f - parallaxY * 0.35f
+            val moonR = 32f * resources.displayMetrics.density
 
             shaderMatrix2.setRotate(phase * 57.2958f, moonX, moonY)
             layer1Paint.shader?.setLocalMatrix(shaderMatrix2)
-            canvas.drawCircle(moonX, moonY, moonR * 2.15f, layer2Paint)
+            canvas.drawCircle(moonX, moonY, moonR * 3.8f, layer2Paint)
 
-            moonHaloPaint.strokeWidth = LayoutMetrics.dpF(context, 2.2f)
-            moonHaloPaint.shader = layer1Paint.shader
-            moonHaloPaint.alpha = 185
-            canvas.drawCircle(moonX, moonY, moonR * 1.48f + sin(phase * 1.5f) * 3f, moonHaloPaint)
-            moonHaloPaint.shader = null
+            ringAccentPaint.shader = layer1Paint.shader
+            ringAccentPaint.strokeWidth = LayoutMetrics.dpF(context, 4.8f)
+            ringAccentPaint.alpha = 185
+            canvas.drawCircle(moonX, moonY, moonR * 1.14f + sin(phase * 1.4f) * 2.5f, ringAccentPaint)
 
-            canvas.drawCircle(moonX, moonY, moonR, moonDiscPaint)
-            canvas.drawCircle(moonX - moonR * 0.32f, moonY - moonR * 0.18f, moonR * 0.22f, craterPaint)
-            canvas.drawCircle(moonX + moonR * 0.28f, moonY + moonR * 0.24f, moonR * 0.16f, craterPaint)
+            ringAccentPaint.strokeWidth = LayoutMetrics.dpF(context, 1.8f)
+            ringAccentPaint.alpha = 240
+            canvas.drawCircle(moonX, moonY, moonR * 1.44f, ringAccentPaint)
+            ringAccentPaint.shader = null
+
+            canvas.drawCircle(moonX, moonY, moonR, silhouettePaint)
+            canvas.drawCircle(moonX - moonR * 0.04f, moonY - moonR * 0.04f, moonR * 0.98f, layer3Paint)
         }
 
-        // Drifting storm cloud bank + smooth sheet-lightning pulse + damp ground mist.
+        // Drifting storm cloud bank + smooth sheet-lightning pulse + ground mist.
         private fun drawMonsoonMist(canvas: Canvas, w: Float, h: Float) {
             shaderMatrix1.setTranslate(sin(phase * 0.6f) * w * 0.12f, 0f)
             layer1Paint.shader?.setLocalMatrix(shaderMatrix1)
-            canvas.drawRect(0f, 0f, w, h * 0.52f, layer1Paint)
-            canvas.drawRect(0f, h * 0.72f, w, h, layer3Paint)
+            canvas.drawRect(0f, 0f, w, h * 0.44f, layer1Paint)
+            canvas.drawRect(0f, h * 0.68f, w, h, layer3Paint)
 
-            val flashPulse = sin(phase * 3.0f)
-            if (flashPulse > 0.90f) {
-                val strength = ((flashPulse - 0.90f) / 0.10f).coerceIn(0f, 1f)
-                layer2Paint.alpha = (strength * 145).toInt()
+            val flashPulse = sin(phase * 3.2f)
+            if (flashPulse > 0.92f) {
+                val strength = ((flashPulse - 0.92f) / 0.08f).coerceIn(0f, 1f)
+                layer2Paint.alpha = (strength * 155).toInt()
                 canvas.drawRect(0f, 0f, w, h, layer2Paint)
             }
         }

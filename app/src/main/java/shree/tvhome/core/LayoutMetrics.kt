@@ -30,9 +30,9 @@ object LayoutMetrics {
         val list = try { pm.queryIntentActivities(query, 0) } catch (_: Exception) { emptyList() }
         for (app in list) {
             val pkg = app.activityInfo?.packageName ?: continue
-            val name = app.activityInfo?.name ?: continue
+            if (app.activityInfo?.name == null) continue
             if (selfPackageName.isNotEmpty() && pkg == selfPackageName) continue
-            out["$pkg/$name"] = app
+            if (!out.containsKey(pkg)) out[pkg] = app
         }
     }
 

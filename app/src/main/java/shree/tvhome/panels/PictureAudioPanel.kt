@@ -246,6 +246,21 @@ object PictureAudioPanel {
             )
         }
         panel.addView(muteCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
+        val soundActions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            listOf(android.provider.Settings.Panel.ACTION_VOLUME, android.provider.Settings.ACTION_SOUND_SETTINGS)
+        } else {
+            listOf(android.provider.Settings.ACTION_SOUND_SETTINGS)
+        }
+        DeviceSpecs.resolveFirstSupportedIntent(ctx, soundActions)?.let { soundIntent ->
+            panel.addView(
+                PanelSurfaceKit.makeActionRow(
+                    ctx, settings, "🎛", "System Sound & Volume", "Open native TV OS audio panel"
+                ) {
+                    try { ctx.startActivity(soundIntent) } catch (_: Exception) {}
+                },
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) }
+            )
+        }
         addBackBtn(ctx, panel, settings, onBack)
     }
 

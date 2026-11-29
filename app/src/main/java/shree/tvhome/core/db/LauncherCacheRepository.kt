@@ -1,5 +1,5 @@
 // Important instructions:
-// - Perform all Room SQLite reads/writes off the main thread while keeping bounded LruCache mirrors for zero-lag UI draws.
+// - Perform all native SQLite reads/writes off the main thread while keeping bounded LruCache mirrors for zero-lag UI draws.
 // - Cache dynamic background configurations, bitmap sampling bounds, and user-selected presets for offline startup and low RAM.
 
 package shree.tvhome.core.db
@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
 class LauncherCacheRepository private constructor(context: Context) {
 
     private val appContext = context.applicationContext
-    private val dao = LauncherCacheDatabase.getInstance(appContext).launcherCacheDao()
+    private val dao = LauncherCacheDbHelper.getInstance(appContext)
     private val dbExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 

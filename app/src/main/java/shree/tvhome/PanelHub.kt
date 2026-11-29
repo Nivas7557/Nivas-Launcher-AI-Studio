@@ -182,6 +182,7 @@ class PanelHub(
 
     fun open(mode: String) {
         val wasOpen = isOpen
+        val drawerHadFocus = drawerLayout.findFocus() != null
         currentMode = mode
         isOpen = true
 
@@ -217,7 +218,25 @@ class PanelHub(
             AnimationController.resetTransform(drawerLayout)
             AnimationController.animatePanelEnter(drawerLayout, stageWidget, dynamicDrawerW, settings.motionStyle) {}
         } else {
-            AnimationController.playDemoPreview(drawerLayout, settings.motionStyle)
+            val contentView = activeScroll ?: activePanel
+            contentView?.let { v ->
+                v.animate().cancel()
+                v.alpha = 0f
+                v.translationX = LayoutMetrics.dpF(context, 14f)
+                v.animate().alpha(1f).translationX(0f)
+                    .setDuration(190L)
+                    .setInterpolator(LayoutMetrics.SILKY_EASE)
+                    .start()
+            }
+            if (drawerHadFocus) {
+                activePanel?.post {
+                    val savedTag = if (mode == MODE_CUSTOMIZE) returnFocusTagInDrawer else null
+                    val target = savedTag?.let { activePanel?.findViewWithTag<View>(it) }
+                        ?: activePanel?.let { FocusRouter.findFirstFocusable(it) }
+                    if (savedTag != null) returnFocusTagInDrawer = null
+                    target?.requestFocus()
+                }
+            }
         }
     }
 

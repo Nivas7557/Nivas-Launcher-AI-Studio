@@ -3,12 +3,8 @@
 
 package shree.tvhome.core.db
 
-import androidx.room.Entity
-import androidx.room.PrimaryKey
-
-@Entity(tableName = "user_presets")
 data class UserPresetEntity(
-    @PrimaryKey val presetKey: String,
+    val presetKey: String,
     val title: String,
     val subtitle: String,
     val glyphKey: String,

@@ -425,8 +425,12 @@ class MainActivity : Activity() {
         }
         syncAppShelf(allowFocusRestore = false)
     }
-    // Replaces only the backdrop layer without rebuilding the foreground UI hierarchy.
+    // Updates live canvas smoothly in-place or swaps backdrop layer cleanly when switching to/from a photo.
     private fun applyWallpaperOnly() {
+        if (LiveBackdrop.canUpdateCanvasInPlace(rootLayout, settings)) {
+            LiveBackdrop.updateThemeAndAccent(rootLayout, settings)
+            return
+        }
         while (rootLayout.childCount > 0 && rootLayout.getChildAt(0) !== homeScreen) {
             rootLayout.removeViewAt(0)
         }

@@ -111,7 +111,7 @@ class CinemaConveyorShelf(context: Context) : ViewGroup(context) {
         val stageH = (b - t).toFloat()
         if (stageH <= 0f || tileH <= 0) return
         centerBandY = (stageH - tileH) / 2f
-        val verticalGap = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 6, maxDp = 16, horizontal = false).toFloat()
+        val verticalGap = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 8, maxDp = 18, horizontal = false).toFloat()
         val availableSideH = ((stageH - tileH) / 2f - verticalGap)
             .coerceAtLeast(tileH * Themes.CONVEYOR_SIDE_MIN_HEIGHT_RATIO)
         neighborScale = (availableSideH / tileH.toFloat())

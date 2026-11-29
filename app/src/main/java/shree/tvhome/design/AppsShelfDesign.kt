@@ -57,8 +57,9 @@ object AppsShelfDesign {
         val colCount = ((availableW + gap) / (desiredTilePx + gap)).coerceIn(colRange.first, colRange.last)
         val cellW = maxOf(1, (availableW - (gap * (colCount - 1))) / colCount)
         val tileW = maxOf(1, (cellW * 0.92f).toInt())
-        val extraNameplateH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.032f, minDp = 22, maxDp = 32, horizontal = false)
-        val tileH = maxOf(1, (tileW * 0.62f).toInt() + extraNameplateH)
+        val bannerH = maxOf(dp(ctx, 48), (tileW * 9f / 16f).toInt())
+        val extraNameplateH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.032f, minDp = 24, maxDp = 30, horizontal = false)
+        val tileH = maxOf(1, bannerH + extraNameplateH)
         val sideMargin = maxOf(0, (cellW - tileW) / 2)
         return ShelfGeometry(colCount, gap, cellW, tileW, tileH, sideMargin)
     }
@@ -90,24 +91,24 @@ object AppsShelfDesign {
 
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val pH = LayoutMetrics.dynamicSpace(ctx, 0.004f, 2, 6, true)
-            val pV = LayoutMetrics.dynamicSpace(ctx, 0.006f, 4, 8, false)
+            gravity = Gravity.CENTER
+            val pH = dp(ctx, 14)
+            val pV = dp(ctx, 5)
             setPadding(pH, pV, pH, pV)
 
-            val iconSize = dp(ctx, 16)
+            val iconSize = dp(ctx, 15)
             addView(
                 VectorGlyphDesign(ctx, glyphKey, iconPrimary, iconSecondary),
                 LinearLayout.LayoutParams(iconSize, iconSize).apply { rightMargin = dp(ctx, 8) }
             )
             val titleTv = TextView(ctx).apply {
                 text = cleanTitle
-                textSize = 11.5f
+                textSize = 11.2f
                 typeface = Typeface.DEFAULT_BOLD
                 letterSpacing = 0.08f
+                isSingleLine = true
             }
-            addView(titleTv)
-            addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(titleTv, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(ctx, 10) })
 
             var sortPill: TextView? = null
             if (!isFavoritesRow && settings != null && onSortChanged != null) {
@@ -183,9 +184,10 @@ object AppsShelfDesign {
         val geom = computeShelfGeometry(ctx, settings)
         val sizeSpec = Themes.getTileSizeSpec(settings.tileSize)
         val tileW = (geom.cellW * sizeSpec.hiddenScale).toInt()
-        val tileH = (tileW * 0.85f).toInt()
+        val bannerH = maxOf(dp(ctx, 44), (tileW * 9f / 16f).toInt())
+        val tileH = bannerH + dp(ctx, 26)
         val sideMargin = maxOf(0, (geom.cellW - tileW) / 2)
-        hiddenRow.setPadding(sideMargin, 0, sideMargin, 0)
+        hiddenRow.setPadding(sideMargin, dp(ctx, 4), sideMargin, dp(ctx, 4))
         hiddenRow.removeAllViews()
         val hiddenActions = object : AppTileDesign.TileActions {
             override fun onToggleFavorite(pkg: String, label: String) {}
@@ -239,16 +241,16 @@ object AppsShelfDesign {
         }
         val geom = computeShelfGeometry(ctx, settings)
         val currentFavSig = favApps.joinToString { it.activityInfo.packageName }
+        val favInnerPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.006f, minDp = 4, maxDp = 10, horizontal = false)
         favSection.visibility = View.VISIBLE
         if (favApps.isEmpty()) {
             favCount.text = "0 Apps • Long-press any app to pin"
             favRow.removeAllViews()
-            favRow.minimumHeight = geom.tileH
+            favRow.minimumHeight = geom.tileH + (favInnerPad * 2)
             lastFavSignature = ""
         } else {
             favCount.text = "${favApps.size} Apps"
-            favRow.minimumHeight = geom.tileH
-            val favInnerPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.006f, minDp = 4, maxDp = 10, horizontal = false)
+            favRow.minimumHeight = geom.tileH + (favInnerPad * 2)
             favRow.setPadding(geom.sideMargin, favInnerPad, geom.sideMargin, favInnerPad)
             if (currentFavSig != lastFavSignature) {
                 favRow.removeAllViews()
@@ -275,7 +277,7 @@ object AppsShelfDesign {
             } else {
                 for (i in 0 until favRow.childCount) {
                     val child = favRow.getChildAt(i)
-                    AppTileDesign.updateTileAppearance(child, settings)
+                    AppTileDesign.updateTileAppearance(child, settings, geom.tileW, geom.tileH)
                     animateLayoutParams(child, geom.tileW, geom.tileH, 0, if (i < favRow.childCount - 1) geom.gap else 0)
                 }
             }
@@ -311,7 +313,7 @@ object AppsShelfDesign {
             conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap, animate = false)
         } else {
             for (i in 0 until conveyor.childCount) {
-                AppTileDesign.updateTileAppearance(conveyor.getChildAt(i), settings)
+                AppTileDesign.updateTileAppearance(conveyor.getChildAt(i), settings, geom.tileW, geom.tileH)
             }
             conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap, animate = true)
         }
