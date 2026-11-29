@@ -15,6 +15,8 @@ class AppSettings(context: Context) {
     // Stores active listeners that repaint surfaces in-place when visual tokens change.
     private val styleListeners = CopyOnWriteArrayList<() -> Unit>()
 
+    private var batchDepth = 0
+
     // Registers a style listener once so panels, widgets, and tiles react automatically.
     fun addStyleListener(listener: () -> Unit) {
         if (!styleListeners.contains(listener)) styleListeners.add(listener)
@@ -25,8 +27,22 @@ class AppSettings(context: Context) {
         styleListeners.remove(listener)
     }
 
+    // Batches multiple property writes and dispatches styleListeners once at the end.
+    fun batchUpdate(block: () -> Unit) {
+        batchDepth++
+        try {
+            block()
+        } finally {
+            batchDepth--
+            if (batchDepth == 0) {
+                for (listener in styleListeners) listener()
+            }
+        }
+    }
+
     // Notifies all registered style listeners after a theme or accent mutation.
     private fun notifyStyleChanged() {
+        if (batchDepth > 0) return
         for (listener in styleListeners) listener()
     }
 

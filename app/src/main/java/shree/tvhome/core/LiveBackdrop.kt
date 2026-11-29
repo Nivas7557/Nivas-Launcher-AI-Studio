@@ -18,8 +18,8 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.net.Uri
+import android.os.SystemClock
 import android.view.View
-import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import shree.tvhome.core.db.BackgroundConfigEntity
@@ -490,36 +490,51 @@ object LiveBackdrop {
             }
         }
 
-        private fun ensureFlowAnimRunning() {
-            if (flowAnim?.isRunning == true) return
-            if (flowAnim?.isPaused == true) {
-                flowAnim?.resume()
-                return
-            }
-            flowAnim?.cancel()
-            flowAnim = ValueAnimator.ofFloat(0f, 6.28318f).apply {
-                duration = 22000L
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = LinearInterpolator()
-                addUpdateListener {
-                    phase = it.animatedValue as Float
-                    val mode = settings.liveWallpaperMode
-                    if (mode == MODE_SMART || mode == MODE_AUTO_TIME) {
-                        cal.timeInMillis = System.currentTimeMillis()
-                        val curMin = cal.get(Calendar.MINUTE)
-                        if (curMin != lastCalculatedMinute) {
-                            lastCalculatedMinute = curMin
-                            val newEff = resolveEffectiveMode(context, settings, cal)
-                            if (newEff != activeEffectiveMode) {
-                                activeEffectiveMode = newEff
-                                buildShaders(width, height)
-                            }
+        private var startTimeMs = SystemClock.uptimeMillis()
+        private var isTickerRunning = false
+        private val frameTicker = object : Runnable {
+            override fun run() {
+                if (!isTickerRunning || !isAttachedToWindow || windowVisibility != View.VISIBLE) {
+                    isTickerRunning = false
+                    return
+                }
+                val elapsedSec = (SystemClock.uptimeMillis() - startTimeMs) / 1000f
+                phase = elapsedSec * 0.72f
+                val mode = settings.liveWallpaperMode
+                if (mode == MODE_SMART || mode == MODE_AUTO_TIME) {
+                    cal.timeInMillis = System.currentTimeMillis()
+                    val curMin = cal.get(Calendar.MINUTE)
+                    if (curMin != lastCalculatedMinute) {
+                        lastCalculatedMinute = curMin
+                        val newEff = resolveEffectiveMode(context, settings, cal)
+                        if (newEff != activeEffectiveMode) {
+                            activeEffectiveMode = newEff
+                            buildShaders(width, height)
                         }
                     }
-                    invalidate()
                 }
-                start()
+                invalidate()
+                postOnAnimation(this)
             }
+        }
+
+        private fun ensureFlowAnimRunning() {
+            if (isTickerRunning) return
+            if (isAttachedToWindow && windowVisibility == View.VISIBLE) {
+                isTickerRunning = true
+                postOnAnimation(frameTicker)
+            }
+        }
+
+        private fun stopFlowTicker() {
+            isTickerRunning = false
+            removeCallbacks(frameTicker)
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            startTimeMs = SystemClock.uptimeMillis()
+            ensureFlowAnimRunning()
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -536,7 +551,7 @@ object LiveBackdrop {
             if (visibility == View.VISIBLE && width > 0 && height > 0) {
                 ensureFlowAnimRunning()
             } else {
-                flowAnim?.pause()
+                stopFlowTicker()
             }
         }
 
@@ -814,16 +829,16 @@ object LiveBackdrop {
                         canvas.drawPath(starPath, particlePaint)
                     }
                     "rain" -> {
-                        val dropY = ((s.yRatio + (phase * 0.22f * s.speed)) % 1.0f) * h
+                        val dropY = ((s.yRatio + (phase * 0.52f * s.speed)) % 1.0f) * h
                         val isFront = s.speed > 1.85f
-                        particlePaint.strokeWidth = LayoutMetrics.dpF(context, if (isFront) 1.6f else 0.9f)
-                        particlePaint.color = Color.argb(if (isFront) 138 else 72, 198, 238, 255)
-                        canvas.drawLine(sx, dropY, sx - 8f, dropY + if (isFront) 26f else 15f, particlePaint)
+                        particlePaint.strokeWidth = LayoutMetrics.dpF(context, if (isFront) 1.7f else 1.0f)
+                        particlePaint.color = Color.argb(if (isFront) 160 else 86, 198, 238, 255)
+                        canvas.drawLine(sx, dropY, sx - 10f, dropY + if (isFront) 28f else 17f, particlePaint)
                     }
                     "abyssal" -> {
-                        val riseY = ((1f - s.yRatio + (phase * 0.055f * s.speed)) % 1.0f) * h
-                        particlePaint.color = Color.argb((pulse * 135).toInt(), 138, 252, 240)
-                        canvas.drawCircle(sx + sin(phase + s.offset) * 11f, riseY, r * 0.85f, particlePaint)
+                        val riseY = (1f - ((s.yRatio + (phase * 0.14f * s.speed)) % 1.0f)) * h
+                        particlePaint.color = Color.argb((pulse * 155).toInt(), 138, 252, 240)
+                        canvas.drawCircle(sx + sin(phase * 1.3f + s.offset) * 14f, riseY, r * 0.9f, particlePaint)
                     }
                     else -> {
                         particlePaint.color = Color.argb((pulse * 105).toInt(), 255, 226, 178)
@@ -954,6 +969,7 @@ object LiveBackdrop {
 
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
+            stopFlowTicker()
             flowAnim?.cancel()
             transitionAnim?.cancel()
             flowAnim = null

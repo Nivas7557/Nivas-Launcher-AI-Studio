@@ -1,19 +1,24 @@
 // Important instructions:
 // - Derive monotonic versionCode and 0.X.Y versionName automatically from GitHub Actions run number.
 // - Explicitly bind debug and release signingConfigs to ~/.android/debug.keystore so every CI build shares the exact same signature.
+// - Keep debug builds fast (no redundant R8/resource shrinking), reserving R8 minification strictly for release builds.
+
 plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+
 def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
 def verMajor = runNumber.intdiv(100)
 def verMinor = (runNumber.intdiv(10)) % 10
 def verPatch = runNumber % 10
 def autoVersionName = "${verMajor}.${verMinor}.${verPatch}"
 def persistentKeystore = new File(System.getProperty("user.home"), ".android/debug.keystore")
+
 android {
     namespace 'shree.tvhome'
     compileSdk 34
+
     defaultConfig {
         applicationId "shree.tvhome"
         minSdk 21
@@ -21,6 +26,15 @@ android {
         versionCode runNumber
         versionName autoVersionName
     }
+
+    buildFeatures {
+        aidl = false
+        buildConfig = false
+        renderScript = false
+        resValues = false
+        shaders = false
+    }
+
     signingConfigs {
         persistentDebug {
             storeFile persistentKeystore
@@ -29,14 +43,12 @@ android {
             keyPassword "android"
         }
     }
+
     buildTypes {
         debug {
             if (persistentKeystore.exists()) {
                 signingConfig signingConfigs.persistentDebug
             }
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         release {
             if (persistentKeystore.exists()) {
@@ -47,13 +59,13 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
     kotlinOptions {
         jvmTarget = '17'
     }
-}
-dependencies {
 }

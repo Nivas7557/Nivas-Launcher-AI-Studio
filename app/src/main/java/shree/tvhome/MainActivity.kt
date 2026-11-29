@@ -407,7 +407,6 @@ class MainActivity : Activity() {
         homeScreen.setRightStageInset(newW)
         clockWeatherWidget.layoutParams.width = newW
         clockWeatherWidget.refreshStyle()
-        clockWeatherWidget.triggerWeatherRefresh(true)
         val currentW = drawerLayout.layoutParams.width
         if (currentW != newW && currentW > 0 && panelHub.isOpen) {
             ValueAnimator.ofInt(currentW, newW).apply {

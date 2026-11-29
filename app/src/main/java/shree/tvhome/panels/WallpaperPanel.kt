@@ -40,6 +40,17 @@ object WallpaperPanel {
         var savedMode = settings.liveWallpaperMode
         val hasCustomImage = savedWallpaper != null
         val curMode = settings.liveWallpaperMode
+        var currentSelectedMode = curMode
+        var currentHasCustom = hasCustomImage
+        val selectableCards = ArrayList<Triple<String, LinearLayout, IntArray>>()
+        val refreshSelectableCards = {
+            selectableCards.forEach { (key, card, colors) ->
+                val isSel = !currentHasCustom && currentSelectedMode == key
+                card.background = cardBg(ctx, card.hasFocus(), isSel, colors, settings.accentColor)
+                card.findViewWithTag<View>("sel_check")?.visibility = if (isSel) View.VISIBLE else View.GONE
+            }
+        }
+
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "SMART DYNAMIC MODES")
         LiveBackdrop.SMART_MODES.chunked(2).forEach { modePair ->
             val autoRow = LinearLayout(ctx).apply {
@@ -49,31 +60,28 @@ object WallpaperPanel {
             }
             modePair.forEachIndexed { idx, spec ->
                 val badgeIcon = if (spec.key == LiveBackdrop.MODE_SMART) "sparkle" else "clock"
-                autoRow.addView(
-                    makeVisualCard(
-                        ctx, settings, badgeIcon, spec.name, spec.subtitle,
-                        spec.swatch,
-                        !hasCustomImage && curMode == spec.key,
-                        onFocusPreview = {
-                            settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
-                            settings.liveWallpaperMode = spec.key
-                            onLiveUpdate()
-                        },
-                        onBlurRevert = {
-                            if (savedWallpaper != null) {
-                                settings.prefs.edit().putString(AppSettings.PREF_WALLPAPER, savedWallpaper).apply()
-                            }
-                            settings.liveWallpaperMode = savedMode
-                            onLiveUpdate()
-                        }
-                    ) {
-                        savedWallpaper = null
-                        savedMode = spec.key
+                val card = makeVisualCard(
+                    ctx, settings, badgeIcon, spec.name, spec.subtitle,
+                    spec.swatch,
+                    !currentHasCustom && currentSelectedMode == spec.key,
+                    onFocusPreview = {
                         settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
                         settings.liveWallpaperMode = spec.key
                         onLiveUpdate()
-                        rebuild(ctx, panel, settings, onLiveUpdate, onPickNewImage, onDone)
-                    },
+                    }
+                ) {
+                    savedWallpaper = null
+                    savedMode = spec.key
+                    currentHasCustom = false
+                    currentSelectedMode = spec.key
+                    settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
+                    settings.liveWallpaperMode = spec.key
+                    onLiveUpdate()
+                    refreshSelectableCards()
+                }
+                selectableCards.add(Triple(spec.key, card, spec.swatch))
+                autoRow.addView(
+                    card,
                     LinearLayout.LayoutParams(0, smartCardH, 1f).apply {
                         if (idx < modePair.lastIndex) rightMargin = gapH
                     }
@@ -89,7 +97,7 @@ object WallpaperPanel {
                 clipToPadding = false
             }
             scenePair.forEachIndexed { idx, spec ->
-                val sel = !hasCustomImage && curMode == spec.key
+                val sel = !currentHasCustom && currentSelectedMode == spec.key
                 val glyph = when (spec.key) {
                     LiveBackdrop.MODE_MORNING -> "sparkle"
                     LiveBackdrop.MODE_PASTEL -> "bolt"
@@ -105,22 +113,18 @@ object WallpaperPanel {
                         settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
                         settings.liveWallpaperMode = spec.key
                         onLiveUpdate()
-                    },
-                    onBlurRevert = {
-                        if (savedWallpaper != null) {
-                            settings.prefs.edit().putString(AppSettings.PREF_WALLPAPER, savedWallpaper).apply()
-                        }
-                        settings.liveWallpaperMode = savedMode
-                        onLiveUpdate()
                     }
                 ) {
                     savedWallpaper = null
                     savedMode = spec.key
+                    currentHasCustom = false
+                    currentSelectedMode = spec.key
                     settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
                     settings.liveWallpaperMode = spec.key
                     onLiveUpdate()
-                    rebuild(ctx, panel, settings, onLiveUpdate, onPickNewImage, onDone)
+                    refreshSelectableCards()
                 }
+                selectableCards.add(Triple(spec.key, card, spec.swatch))
                 val p = LinearLayout.LayoutParams(0, sceneCardH, 1f).apply {
                     if (idx < scenePair.lastIndex) rightMargin = gapH
                 }
@@ -235,7 +239,7 @@ object WallpaperPanel {
         build(ctx, panel, settings, onLive, onPick, onDone)
     }
 
-    // Creates a gradient scene/mode card with colorful VectorGlyphDesign badge, focus preview, and click-to-commit support.
+    // Creates a gradient scene/mode card with colorful VectorGlyphDesign badge and click-to-commit support.
     private fun makeVisualCard(
         ctx: Context,
         settings: AppSettings,
@@ -245,7 +249,6 @@ object WallpaperPanel {
         gradColors: IntArray,
         selected: Boolean,
         onFocusPreview: (() -> Unit)? = null,
-        onBlurRevert: (() -> Unit)? = null,
         onClick: () -> Unit
     ) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -258,8 +261,8 @@ object WallpaperPanel {
         background = cardBg(ctx, false, selected, gradColors, settings.accentColor)
         setOnFocusChangeListener { v, f ->
             AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 4f)
-            if (f) onFocusPreview?.invoke() else onBlurRevert?.invoke()
-            v.background = cardBg(ctx, f, selected, gradColors, settings.accentColor)
+            if (f) onFocusPreview?.invoke()
+            v.background = cardBg(ctx, f, findViewWithTag<View>("sel_check")?.visibility == View.VISIBLE, gradColors, settings.accentColor)
         }
         setOnClickListener { onClick() }
 
@@ -301,11 +304,13 @@ object WallpaperPanel {
             isSingleLine = true
         })
         addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
-        if (selected) addView(TextView(ctx).apply {
+        addView(TextView(ctx).apply {
+            tag = "sel_check"
             text = "✓"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            visibility = if (selected) View.VISIBLE else View.GONE
         })
     }
 

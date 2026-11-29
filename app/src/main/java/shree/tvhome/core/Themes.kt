@@ -154,9 +154,9 @@ object Themes {
         )
     )
     val TILE_SIZES = listOf(
-        TileSizeSpec("small", "Small", badgeDp = 64, desiredGridDp = 128, hiddenScale = 0.78f),
-        TileSizeSpec("medium", "Medium", badgeDp = 78, desiredGridDp = 152, hiddenScale = 0.88f),
-        TileSizeSpec("large", "Large", badgeDp = 94, desiredGridDp = 182, hiddenScale = 0.98f)
+        TileSizeSpec("small", "Small", badgeDp = 56, desiredGridDp = 96, hiddenScale = 0.78f),
+        TileSizeSpec("medium", "Medium", badgeDp = 66, desiredGridDp = 114, hiddenScale = 0.88f),
+        TileSizeSpec("large", "Large", badgeDp = 78, desiredGridDp = 136, hiddenScale = 0.98f)
     )
     val GREETING_STYLES = listOf(
         GreetingStyleSpec("timeOfDay", "Time of Day", "Good Morning / Evening"),

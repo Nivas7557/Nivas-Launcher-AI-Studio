@@ -160,67 +160,95 @@ object AppTileDesign {
             val bannerBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bannerBmp)
 
-            // 3D studio backdrop derived from icon colors (deep shadowed edges + vibrant core).
-            val hsvDark = FloatArray(3)
-            Color.colorToHSV(dominantCol, hsvDark)
-            hsvDark[1] = (hsvDark[1] * 0.85f).coerceIn(0.25f, 0.92f)
-            hsvDark[2] = (hsvDark[2] * 0.28f).coerceIn(0.10f, 0.24f)
-            val deepCol = Color.HSVToColor(hsvDark)
+            // Lush 16:9 dynamic dominant-color gradient fill (diagonal gradient + volumetric center aura + top sheen).
+            val hsvDom2 = FloatArray(3)
+            Color.colorToHSV(dominantCol, hsvDom2)
 
-            val hsvMid = FloatArray(3)
-            Color.colorToHSV(secColor, hsvMid)
-            hsvMid[1] = (hsvMid[1] * 0.88f).coerceIn(0.28f, 0.95f)
-            hsvMid[2] = (hsvMid[2] * 0.46f).coerceIn(0.18f, 0.42f)
-            val midCol = Color.HSVToColor(hsvMid)
+            val hsvDeep = floatArrayOf(
+                hsvDom2[0],
+                (hsvDom2[1] * 0.92f).coerceIn(0.32f, 0.96f),
+                (hsvDom2[2] * 0.26f).coerceIn(0.10f, 0.24f)
+            )
+            val deepCol = Color.HSVToColor(hsvDeep)
+
+            val hsvRich = floatArrayOf(
+                hsvDom2[0],
+                (hsvDom2[1] * 0.96f).coerceIn(0.38f, 0.98f),
+                (hsvDom2[2] * 0.56f).coerceIn(0.24f, 0.50f)
+            )
+            val richCol = Color.HSVToColor(hsvRich)
+
+            val hsvSec = FloatArray(3)
+            Color.colorToHSV(secColor, hsvSec)
+            hsvSec[1] = (hsvSec[1] * 0.90f).coerceIn(0.30f, 0.95f)
+            hsvSec[2] = (hsvSec[2] * 0.44f).coerceIn(0.18f, 0.42f)
+            val secMidCol = Color.HSVToColor(hsvSec)
 
             val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             paint.shader = LinearGradient(
                 0f, 0f, bw.toFloat(), bh.toFloat(),
-                intArrayOf(deepCol, midCol, LayoutMetrics.blendWithAccent(deepCol, dominantCol, 0.45f, 255)),
-                floatArrayOf(0f, 0.55f, 1f),
+                intArrayOf(deepCol, richCol, secMidCol),
+                floatArrayOf(0f, 0.54f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
 
-            // Soft volumetric spotlight glow behind center artwork.
+            // Volumetric center spotlight in dominant icon color.
             paint.shader = RadialGradient(
-                bw * 0.5f, bh * 0.48f, bw * 0.46f,
-                intArrayOf(LayoutMetrics.withAlpha(dominantCol, 155), LayoutMetrics.withAlpha(secColor, 65), Color.TRANSPARENT),
+                bw * 0.5f, bh * 0.48f, bw * 0.48f,
+                intArrayOf(LayoutMetrics.withAlpha(dominantCol, 175), LayoutMetrics.withAlpha(secColor, 65), Color.TRANSPARENT),
                 floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
 
-            // Zoom-to-fit logic: auto-scales horizontally or vertically depending on trimmed artwork bounds & shape.
+            // Subtle upper-left glossy light wash so the 16:9 gradient feels dimensional.
+            paint.shader = LinearGradient(
+                0f, 0f, 0f, bh * 0.55f,
+                intArrayOf(Color.argb(46, 255, 255, 255), Color.TRANSPARENT),
+                null,
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, bw.toFloat(), bh * 0.55f, paint)
+
+            // Centered crisp emblem sizing (keeps icons balanced and sharp inside 16:9 banner without over-stretching).
             val cropW = (maxX - minX + 1).toFloat()
             val cropH = (maxY - minY + 1).toFloat()
             val trimRect = Rect(minX, minY, maxX + 1, maxY + 1)
 
-            // Full-bleed edge check: wide icons scale closer to banner width; compact round icons float with luxury breathing margin.
-            val coverage = (cropW * cropH) / (sampleSz * sampleSz).toFloat()
-            val targetMaxW = bw * (if (coverage > 0.72f) 0.88f else 0.78f)
-            val targetMaxH = bh * (if (coverage > 0.72f) 0.84f else 0.76f)
+            val targetMaxW = bw * 0.48f
+            val targetMaxH = bh * 0.62f
             val scale = min(targetMaxW / cropW, targetMaxH / cropH)
             val drawW = cropW * scale
             val drawH = cropH * scale
             val left = (bw - drawW) * 0.5f
             val top = (bh - drawH) * 0.5f
+            val iconRect = RectF(left, top, left + drawW, top + drawH)
 
             paint.shader = null
-            // Soft ambient drop shadow behind icon for 3D embedded depth.
+            // Soft drop shadow beneath centered emblem for floating 3D depth.
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    bw * 0.5f, top + drawH * 0.88f, maxOf(drawW, drawH) * 0.56f,
-                    intArrayOf(Color.argb(120, 0, 0, 0), Color.TRANSPARENT),
+                    bw * 0.5f, top + drawH * 0.88f, maxOf(drawW, drawH) * 0.65f,
+                    intArrayOf(Color.argb(125, 0, 0, 0), Color.TRANSPARENT),
                     null, Shader.TileMode.CLAMP
                 )
             }
             canvas.drawOval(
-                RectF(left + drawW * 0.08f, top + drawH * 0.58f, left + drawW * 0.92f, top + drawH * 1.06f),
+                RectF(left - drawW * 0.06f, top + drawH * 0.55f, left + drawW * 1.06f, top + drawH * 1.12f),
                 shadowPaint
             )
 
-            canvas.drawBitmap(srcBmp, trimRect, RectF(left, top, left + drawW, top + drawH), paint)
+            // Round off square/opaque adaptive icon stickers cleanly so there are no harsh sharp corners.
+            val clipPath = android.graphics.Path().apply {
+                val r = min(drawW, drawH) * 0.22f
+                addRoundRect(iconRect, r, r, android.graphics.Path.Direction.CW)
+            }
+            canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawBitmap(srcBmp, trimRect, iconRect, paint)
+            canvas.restore()
+
             BitmapDrawable(ctx.resources, bannerBmp)
         } catch (_: Exception) {
             null

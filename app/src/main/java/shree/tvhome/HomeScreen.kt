@@ -113,10 +113,9 @@ class HomeScreen(
         hiddenHeader.addView(closeHiddenBtn, LayoutParams(-2, -2).apply { leftMargin = LayoutMetrics.dp(context, 10) })
         hiddenHeader.background = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.argb(85, 255, 95, 125), Color.argb(65, 32, 24, 58))
+            intArrayOf(Color.argb(72, 255, 95, 125), Color.argb(56, 32, 24, 58))
         ).apply {
             cornerRadius = LayoutMetrics.dpF(context, 999f)
-            setStroke(LayoutMetrics.dp(context, 1), Color.argb(120, 255, 140, 165))
         }
         hiddenSection.addView(hiddenHeader, LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -145,16 +144,15 @@ class HomeScreen(
         }
         val favHeader = AppsShelfDesign.createHeader(context, "FAVORITES & QUICK ACCESS", isFavoritesRow = true, settings = settings).apply {
             val fPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 14, maxDp = 20, horizontal = true)
-            val fPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 5, maxDp = 8, horizontal = false)
+            val fPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 4, maxDp = 7, horizontal = false)
             setPadding(fPadH, fPadV, fPadH, fPadV)
             val syncFavHeader = {
                 val glassCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
                 background = GradientDrawable(
                     GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(LayoutMetrics.withAlpha(glassCols.first(), 78), LayoutMetrics.withAlpha(glassCols.last(), 64))
+                    intArrayOf(LayoutMetrics.withAlpha(glassCols.first(), 74), LayoutMetrics.withAlpha(glassCols.last(), 58))
                 ).apply {
                     cornerRadius = LayoutMetrics.dpF(context, 999f)
-                    setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(settings.accentColor, 95))
                 }
             }
             syncFavHeader()
@@ -185,13 +183,47 @@ class HomeScreen(
         favSection.addView(favHScroll, LayoutParams(-1, -2))
         bodyContainer.addView(favSection, LayoutParams(-1, -2).apply { bottomMargin = bandGap })
 
-        val shelfPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 12, maxDp = 22, horizontal = true)
-        val shelfPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 18, horizontal = false)
+        val shelfPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 18, horizontal = true)
+        val shelfPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.010f, minDp = 8, maxDp = 14, horizontal = false)
 
-        // 100% transparent shelf frame with slim infinite-airflow breathing border blending glossy theme + dynamic app focus glow.
+        // Borderless centered frosted pill bar placed ABOVE the transparent shelf frame.
+        val allHeader = AppsShelfDesign.createHeader(
+            context, "ALL APPS", isFavoritesRow = false, settings = settings, onSortChanged = onSortChanged
+        ).apply {
+            val rPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 14, maxDp = 22, horizontal = true)
+            val rPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 4, maxDp = 7, horizontal = false)
+            setPadding(rPadH, rPadV, rPadH, rPadV)
+            val syncRibbonBg = {
+                val glassCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(
+                        LayoutMetrics.withAlpha(glassCols.first(), 74),
+                        LayoutMetrics.withAlpha(glassCols.last(), 58)
+                    )
+                ).apply {
+                    cornerRadius = LayoutMetrics.dpF(context, 999f)
+                }
+            }
+            syncRibbonBg()
+            settings.addStyleListener(syncRibbonBg)
+            addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncRibbonBg) }
+            })
+        }
+        allCount = allHeader.findViewWithTag("count_tv")
+        bodyContainer.addView(allHeader, LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = LayoutMetrics.dp(context, 6)
+        })
+
+        // 100% transparent shelf frame with ethereal feathered infinite-airflow breathing glow (not a thick drawn border).
         val embeddedShelfWell = object : LinearLayout(context) {
-            private val haloBreathPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-            private val slimAirflowRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val whisperGlassPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val wideMistPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val midAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            private val lightThreadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
             private val wellRect = RectF()
             private val flowMatrix = Matrix()
             private var sweepShader: SweepGradient? = null
@@ -234,37 +266,42 @@ class HomeScreen(
                 lastBlendedFocusCol = activeFocusCol
 
                 cornerR = LayoutMetrics.dynamicSpace(context, 0.022f, 18, 28, false).toFloat()
-                val inset = LayoutMetrics.dpF(context, 2.5f)
+                val inset = LayoutMetrics.dpF(context, 4.5f)
                 wellRect.set(inset, inset, w - inset, h - inset)
 
                 val themeCols = Themes.getTheme(curTheme).focusedColors
                 val glossyPrimary = themeCols.firstOrNull() ?: curAccent
-                val glossySecondary = themeCols.lastOrNull() ?: curAccent
                 val accentSpec = Themes.getAccentSpec(curAccent, settings.accentName)
                 val accentHighlight = accentSpec.gradientColors.lastOrNull() ?: curAccent
 
+                // Sparse transparent gaps create soft gliding airflow wisps instead of a solid drawn ribbon.
                 val ringColors = intArrayOf(
-                    LayoutMetrics.withAlpha(activeFocusCol, 245),
-                    LayoutMetrics.withAlpha(glossyPrimary, 175),
-                    LayoutMetrics.withAlpha(accentHighlight, 225),
-                    LayoutMetrics.withAlpha(Color.WHITE, 170),
-                    LayoutMetrics.withAlpha(glossySecondary, 185),
-                    LayoutMetrics.withAlpha(activeFocusCol, 245)
+                    Color.TRANSPARENT,
+                    LayoutMetrics.withAlpha(activeFocusCol, 225),
+                    LayoutMetrics.withAlpha(Color.WHITE, 195),
+                    LayoutMetrics.withAlpha(glossyPrimary, 165),
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                    LayoutMetrics.withAlpha(accentHighlight, 195),
+                    LayoutMetrics.withAlpha(activeFocusCol, 180),
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT
                 )
-                val stops = floatArrayOf(0f, 0.20f, 0.42f, 0.62f, 0.82f, 1f)
+                val stops = floatArrayOf(0f, 0.08f, 0.14f, 0.22f, 0.34f, 0.50f, 0.59f, 0.68f, 0.80f, 1f)
                 val shader = SweepGradient(w * 0.5f, h * 0.5f, ringColors, stops)
                 sweepShader = shader
-                slimAirflowRimPaint.shader = shader
-                haloBreathPaint.shader = shader
-                slimAirflowRimPaint.strokeWidth = LayoutMetrics.dpF(context, 1.35f)
-                haloBreathPaint.strokeWidth = LayoutMetrics.dpF(context, 3.2f)
+                wideMistPaint.shader = shader
+                midAuraPaint.shader = shader
+                lightThreadPaint.shader = shader
+                whisperGlassPaint.strokeWidth = LayoutMetrics.dpF(context, 0.6f)
+                lightThreadPaint.strokeWidth = LayoutMetrics.dpF(context, 0.85f)
             }
 
             private fun startAirflowAnim() {
                 if (airflowAnim?.isRunning == true) return
                 airflowAnim?.cancel()
                 airflowAnim = ValueAnimator.ofFloat(0f, 360f).apply {
-                    duration = 7200L
+                    duration = 10500L
                     repeatCount = ValueAnimator.INFINITE
                     interpolator = LinearInterpolator()
                     addUpdateListener { anim ->
@@ -314,13 +351,20 @@ class HomeScreen(
                 flowMatrix.setRotate(flowAngleDeg, w * 0.5f, h * 0.5f)
                 shader.setLocalMatrix(flowMatrix)
 
-                // Soft breathing halo + slim crisp infinite-airflow rim with 100% transparent shelf fill.
-                haloBreathPaint.alpha = (42 + breathPhase * 68).toInt().coerceIn(36, 115)
-                haloBreathPaint.strokeWidth = LayoutMetrics.dpF(context, 2.4f + breathPhase * 1.4f)
-                canvas.drawRoundRect(wellRect, cornerR, cornerR, haloBreathPaint)
+                // Whisper translucent glass perimeter + multi-pass feathered airflow glow + delicate light thread.
+                whisperGlassPaint.color = LayoutMetrics.withAlpha(activeFocusCol, (24 + breathPhase * 16).toInt())
+                canvas.drawRoundRect(wellRect, cornerR, cornerR, whisperGlassPaint)
 
-                slimAirflowRimPaint.alpha = (165 + breathPhase * 75).toInt().coerceIn(155, 245)
-                canvas.drawRoundRect(wellRect, cornerR, cornerR, slimAirflowRimPaint)
+                wideMistPaint.strokeWidth = LayoutMetrics.dpF(context, 7.0f + breathPhase * 2.6f)
+                wideMistPaint.alpha = (16 + breathPhase * 16).toInt()
+                canvas.drawRoundRect(wellRect, cornerR, cornerR, wideMistPaint)
+
+                midAuraPaint.strokeWidth = LayoutMetrics.dpF(context, 3.0f + breathPhase * 1.2f)
+                midAuraPaint.alpha = (34 + breathPhase * 28).toInt()
+                canvas.drawRoundRect(wellRect, cornerR, cornerR, midAuraPaint)
+
+                lightThreadPaint.alpha = (110 + breathPhase * 75).toInt().coerceIn(95, 195)
+                canvas.drawRoundRect(wellRect, cornerR, cornerR, lightThreadPaint)
                 super.onDraw(canvas)
             }
         }.apply {
@@ -338,38 +382,6 @@ class HomeScreen(
             override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(invalidateWell) }
         })
 
-        // Airy centered frosted pill ribbon inside the 100% transparent shelf frame.
-        val allHeader = AppsShelfDesign.createHeader(
-            context, "ALL APPS", isFavoritesRow = false, settings = settings, onSortChanged = onSortChanged
-        ).apply {
-            val rPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 14, maxDp = 22, horizontal = true)
-            val rPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 5, maxDp = 8, horizontal = false)
-            setPadding(rPadH, rPadV, rPadH, rPadV)
-            val syncRibbonBg = {
-                val glassCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(
-                        LayoutMetrics.withAlpha(glassCols.first(), 78),
-                        LayoutMetrics.withAlpha(glassCols.last(), 64)
-                    )
-                ).apply {
-                    cornerRadius = LayoutMetrics.dpF(context, 999f)
-                    setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(settings.accentColor, 105))
-                }
-            }
-            syncRibbonBg()
-            settings.addStyleListener(syncRibbonBg)
-            addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {}
-                override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncRibbonBg) }
-            })
-        }
-        allCount = allHeader.findViewWithTag("count_tv")
-        embeddedShelfWell.addView(allHeader, LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            bottomMargin = shelfPadV / 2
-        })
         appGrid = LinearLayout(context).apply {
             orientation = VERTICAL
             clipChildren = true

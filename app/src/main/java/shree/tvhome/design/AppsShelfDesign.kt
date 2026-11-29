@@ -56,9 +56,9 @@ object AppsShelfDesign {
         val colRange = Themes.GRID_COL_RANGE
         val colCount = ((availableW + gap) / (desiredTilePx + gap)).coerceIn(colRange.first, colRange.last)
         val cellW = maxOf(1, (availableW - (gap * (colCount - 1))) / colCount)
-        val tileW = maxOf(1, (cellW * 0.92f).toInt())
-        val bannerH = maxOf(dp(ctx, 48), (tileW * 9f / 16f).toInt())
-        val extraNameplateH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.032f, minDp = 24, maxDp = 30, horizontal = false)
+        val tileW = maxOf(1, (cellW * 0.90f).toInt())
+        val bannerH = maxOf(dp(ctx, 44), (tileW * 9f / 16f).toInt())
+        val extraNameplateH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.026f, minDp = 20, maxDp = 26, horizontal = false)
         val tileH = maxOf(1, bannerH + extraNameplateH)
         val sideMargin = maxOf(0, (cellW - tileW) / 2)
         return ShelfGeometry(colCount, gap, cellW, tileW, tileH, sideMargin)
@@ -364,9 +364,13 @@ object AppsShelfDesign {
         val accent = settings?.accentColor ?: Color.rgb(72, 196, 255)
         val glass = Themes.getGlassPanelColors(settings?.tileColor, accent, elevated = focused)
         return GradientDrawable().apply {
-            setColor(LayoutMetrics.withAlpha(glass.first(), if (focused) 205 else 115))
-            setStroke(dp(ctx, 1), if (focused) accent else LayoutMetrics.withAlpha(accent, 95))
-            cornerRadius = LayoutMetrics.dpF(ctx, 14f)
+            setColor(LayoutMetrics.withAlpha(glass.first(), if (focused) 195 else 85))
+            if (focused) {
+                setStroke(dp(ctx, 1), accent)
+            } else {
+                setStroke(0, Color.TRANSPARENT)
+            }
+            cornerRadius = LayoutMetrics.dpF(ctx, 999f)
         }
     }
     private fun dp(ctx: Context, v: Int): Int = LayoutMetrics.dp(ctx, v)

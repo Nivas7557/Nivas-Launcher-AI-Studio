@@ -144,9 +144,14 @@ class PanelHub(
     private var activePanel: LinearLayout? = null
     private var stageWidget: View? = null
 
+    private var lastDrawerBgTheme = ""
+    private var lastDrawerBgAccent = 0
+
     init {
         settings.addStyleListener {
-            if (isOpen) {
+            if (isOpen && (lastDrawerBgTheme != settings.tileColor || lastDrawerBgAccent != settings.accentColor)) {
+                lastDrawerBgTheme = settings.tileColor
+                lastDrawerBgAccent = settings.accentColor
                 drawerLayout.background = GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
                     Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
@@ -198,6 +203,8 @@ class PanelHub(
         drawerLayout.clipToPadding = true
         drawerLayout.requestLayout()
 
+        lastDrawerBgTheme = settings.tileColor
+        lastDrawerBgAccent = settings.accentColor
         drawerLayout.background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
@@ -367,14 +374,14 @@ class PanelHub(
             isVerticalScrollBarEnabled = false
             overScrollMode = ScrollView.OVER_SCROLL_NEVER
             isFillViewport = true
-            clipChildren = true
-            clipToPadding = true
+            clipChildren = false
+            clipToPadding = false
         }
 
         activePanel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = true
-            clipToPadding = true
+            clipChildren = false
+            clipToPadding = false
             setPadding(padH / 2, padV / 2, padH / 2, padV)
         }
         drawerLayout.addView(activeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
