@@ -62,7 +62,7 @@ object AppsShelfDesign {
         val sideMargin = maxOf(0, (cellW - tileW) / 2)
         return ShelfGeometry(colCount, gap, cellW, tileW, tileH, sideMargin)
     }
-    // Builds a shelf header row with optional A-Z/Z-A sort toggle and live app count badge.
+    // Builds a shelf header row with colorful vector icon, optional A-Z/Z-A sort toggle, and live app count badge.
     fun createHeader(
         ctx: Context,
         title: String,
@@ -70,43 +70,59 @@ object AppsShelfDesign {
         settings: AppSettings? = null,
         onSortChanged: (() -> Unit)? = null
     ): LinearLayout {
+        val isHiddenRow = title.contains("HIDDEN", ignoreCase = true)
+        val cleanTitle = title.replace("♥", "").replace("⊞", "").replace("👁", "").trim()
+        val glyphKey = when {
+            isFavoritesRow -> "heart"
+            isHiddenRow -> "eye"
+            else -> "apps"
+        }
+        val iconPrimary = when {
+            isFavoritesRow -> Color.rgb(255, 92, 148)
+            isHiddenRow -> Color.rgb(255, 198, 72)
+            else -> Color.rgb(68, 218, 255)
+        }
+        val iconSecondary = when {
+            isFavoritesRow -> Color.rgb(255, 178, 92)
+            isHiddenRow -> Color.rgb(255, 108, 138)
+            else -> Color.rgb(168, 128, 255)
+        }
+
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             val pH = LayoutMetrics.dynamicSpace(ctx, 0.004f, 2, 6, true)
             val pV = LayoutMetrics.dynamicSpace(ctx, 0.006f, 4, 8, false)
             setPadding(pH, pV, pH, pV)
+
+            val iconSize = dp(ctx, 16)
             addView(
-                View(ctx).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(if (isFavoritesRow) Color.rgb(255, 85, 130) else Color.rgb(88, 175, 255))
-                    }
-                },
-                LinearLayout.LayoutParams(dp(ctx, 8), dp(ctx, 8)).apply { rightMargin = dp(ctx, 8) }
+                VectorGlyphDesign(ctx, glyphKey, iconPrimary, iconSecondary),
+                LinearLayout.LayoutParams(iconSize, iconSize).apply { rightMargin = dp(ctx, 8) }
             )
-            addView(TextView(ctx).apply {
-                text = title
+            val titleTv = TextView(ctx).apply {
+                text = cleanTitle
                 textSize = 11.5f
                 typeface = Typeface.DEFAULT_BOLD
                 letterSpacing = 0.08f
-                setTextColor(Color.argb(235, 225, 238, 255))
-            })
+            }
+            addView(titleTv)
             addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+
+            var sortPill: TextView? = null
             if (!isFavoritesRow && settings != null && onSortChanged != null) {
-                val sortPill = TextView(ctx).apply {
+                sortPill = TextView(ctx).apply {
                     text = if (settings.sortOrder == "za") "⇅  Z-A ORDER" else "⇅  A-Z ORDER"
                     textSize = 10f
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.WHITE)
                     isSingleLine = true
                     maxLines = 1
                     setPadding(dp(ctx, 12), dp(ctx, 4), dp(ctx, 12), dp(ctx, 4))
                     isFocusable = true
-                    background = badgeBg(ctx, false)
+                    background = badgeBg(ctx, false, settings)
                     setOnFocusChangeListener { v, f ->
                         LayoutMetrics.applyFocusSpring(v, f, 1.05f, 4f)
-                        v.background = badgeBg(ctx, f)
+                        v.background = badgeBg(ctx, f, settings)
                     }
                     setOnClickListener {
                         settings.sortOrder = if (settings.sortOrder == "za") "az" else "za"
@@ -116,15 +132,33 @@ object AppsShelfDesign {
                 }
                 addView(sortPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(ctx, 8) })
             }
-            addView(TextView(ctx).apply {
+            val countTv = TextView(ctx).apply {
                 tag = "count_tv"
                 text = "0 Apps"
                 textSize = 10f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.argb(220, 215, 235, 255))
                 setPadding(dp(ctx, 11), dp(ctx, 4), dp(ctx, 11), dp(ctx, 4))
-                background = badgeBg(ctx, false)
-            })
+                background = badgeBg(ctx, false, settings)
+            }
+            addView(countTv)
+
+            val syncHeaderColors = {
+                val primaryCol = Themes.getPrimaryTextColor(settings?.tileColor)
+                val secondaryCol = Themes.getSecondaryTextColor(settings?.tileColor)
+                titleTv.setTextColor(primaryCol)
+                sortPill?.setTextColor(primaryCol)
+                sortPill?.background = badgeBg(ctx, sortPill?.hasFocus() == true, settings)
+                countTv.setTextColor(secondaryCol)
+                countTv.background = badgeBg(ctx, false, settings)
+            }
+            syncHeaderColors()
+            if (settings != null) {
+                settings.addStyleListener(syncHeaderColors)
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {}
+                    override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncHeaderColors) }
+                })
+            }
         }
     }
     // Populates the hidden-apps horizontal ribbon when hidden packages exist.
@@ -324,10 +358,14 @@ object AppsShelfDesign {
         cachedApps = result
         return result
     }
-    private fun badgeBg(ctx: Context, focused: Boolean) = GradientDrawable().apply {
-        setColor(if (focused) Color.argb(95, 255, 255, 255) else Color.argb(48, 22, 34, 74))
-        setStroke(dp(ctx, 1), Color.argb(if (focused) 180 else 80, 255, 255, 255))
-        cornerRadius = LayoutMetrics.dpF(ctx, 14f)
+    private fun badgeBg(ctx: Context, focused: Boolean, settings: AppSettings? = null): GradientDrawable {
+        val accent = settings?.accentColor ?: Color.rgb(72, 196, 255)
+        val glass = Themes.getGlassPanelColors(settings?.tileColor, accent, elevated = focused)
+        return GradientDrawable().apply {
+            setColor(LayoutMetrics.withAlpha(glass.first(), if (focused) 205 else 115))
+            setStroke(dp(ctx, 1), if (focused) accent else LayoutMetrics.withAlpha(accent, 95))
+            cornerRadius = LayoutMetrics.dpF(ctx, 14f)
+        }
     }
     private fun dp(ctx: Context, v: Int): Int = LayoutMetrics.dp(ctx, v)
 }

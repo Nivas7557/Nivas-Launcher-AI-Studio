@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -19,6 +20,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
 import shree.tvhome.design.AppsShelfDesign
+import shree.tvhome.design.VectorGlyphDesign
 import shree.tvhome.panels.AlertsPowerPanel
 import shree.tvhome.panels.AvatarEditorPanel
 import shree.tvhome.panels.ClockWidgetPanel
@@ -283,11 +285,35 @@ class PanelHub(
             topRow.addView(backCrumb, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = padH / 2 })
         }
 
+        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
+        val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
+        val headerBadge = PanelSurfaceKit.resolveIconBadgeStyle(headerSpec.icon, settings.accentColor)
+        val badgeSize = LayoutMetrics.dp(context, 28)
+        val glyphSize = LayoutMetrics.dp(context, 16)
+        topRow.addView(
+            FrameLayout(context).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(
+                        LayoutMetrics.withAlpha(headerBadge.primary, 68),
+                        LayoutMetrics.withAlpha(headerBadge.secondary, 38)
+                    )
+                ).apply {
+                    cornerRadius = LayoutMetrics.dpF(context, 9f)
+                    setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(headerBadge.primary, 155))
+                }
+                addView(
+                    VectorGlyphDesign(context, headerBadge.glyphKey, headerBadge.primary, headerBadge.secondary),
+                    FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
+                )
+            },
+            LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = padH / 2 }
+        )
         topRow.addView(TextView(context).apply {
-            text = "${headerSpec.icon}${headerSpec.title}"
+            text = headerSpec.title
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(primaryCol)
         })
         topRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 
@@ -295,13 +321,14 @@ class PanelHub(
             text = "✕"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(primaryCol)
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
             background = closeBtnBg(false)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.12f, 4f)
+                setTextColor(if (f) Color.WHITE else primaryCol)
                 v.background = closeBtnBg(f)
             }
             setOnClickListener { close() }
@@ -310,7 +337,7 @@ class PanelHub(
         drawerLayout.addView(topRow)
 
         drawerLayout.addView(
-            View(context).apply { setBackgroundColor(Color.argb(60, 255, 255, 255)) },
+            View(context).apply { setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 60)) },
             LinearLayout.LayoutParams(-1, LayoutMetrics.dp(context, 1)).apply { bottomMargin = padV / 2 }
         )
 

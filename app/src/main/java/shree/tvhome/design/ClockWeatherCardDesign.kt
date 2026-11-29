@@ -1,6 +1,6 @@
 // Important instructions:
-// - Render a luxury unified glass Clock & Weather stage driven dynamically by Themes.CLOCK_STYLES (6 styles).
-// - Handle network/geocoding safely off the main thread and support D-Pad Automatic / Manual location selection.
+// - Render a sleek, theme-adaptive unified Clock & Weather glass stage driven dynamically by Themes.CLOCK_STYLES (6 models).
+// - Eliminate all per-second allocations in onDraw (cached Typefaces, Calendar, and Shaders) and support D-Pad location selection.
 package shree.tvhome.design
 
 import android.app.Dialog
@@ -9,10 +9,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Geocoder
@@ -58,6 +60,8 @@ class ClockWeatherCardDesign(
     private val tempTv = TextView(ctx)
     private val condTv = TextView(ctx)
     private val cityTv = TextView(ctx)
+    private val pinGlyph = VectorGlyphDesign(ctx, "pin", Color.rgb(255, 108, 142), Color.rgb(255, 192, 82))
+    private val cityChip = LinearLayout(ctx)
     private val weatherCapsule = LinearLayout(ctx)
     private val uiHandler = Handler(Looper.getMainLooper())
     private var bgExecutor = Executors.newSingleThreadExecutor()
@@ -68,6 +72,7 @@ class ClockWeatherCardDesign(
     private val fmtAmPm = SimpleDateFormat("a", Locale.getDefault())
     private val fmtDate = SimpleDateFormat("EEE • d MMM", Locale.getDefault())
     private val timeDateHolder = Date()
+    private val styleSyncListener: () -> Unit = { refreshStyle() }
     private val clockTicker = object : Runnable {
         override fun run() {
             updateTimeDisplay()
@@ -75,120 +80,129 @@ class ClockWeatherCardDesign(
             uiHandler.postDelayed(this, 1000L)
         }
     }
+
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
-        val cardPadH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.012f, minDp = 12, maxDp = 24, horizontal = true)
-        val cardPadV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.015f, minDp = 12, maxDp = 24, horizontal = false)
+        val cardPadH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.012f, minDp = 12, maxDp = 22, horizontal = true)
+        val cardPadV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.014f, minDp = 12, maxDp = 22, horizontal = false)
         setPadding(cardPadH, cardPadV, cardPadH, cardPadV)
-        val dialInit = LayoutMetrics.dynamicSpace(ctx, ratio = 0.23f, minDp = 120, maxDp = 190, horizontal = false)
+
+        val dialInit = LayoutMetrics.dynamicSpace(ctx, ratio = 0.22f, minDp = 112, maxDp = 180, horizontal = false)
         addView(clockFaceView, LayoutParams(dialInit, dialInit).apply { bottomMargin = cardPadV / 2 })
+
+        // Editorial time + inline tinted AM/PM badge lockup.
         val timeRow = LinearLayout(ctx).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+            gravity = Gravity.CENTER
         }
         digitalTimeTv.apply {
-            textSize = 27f
+            textSize = 28f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setShadowLayer(8f, 0f, 3f, Color.argb(165, 0, 0, 0))
+            letterSpacing = -0.02f
+            isSingleLine = true
         }
         amPmTv.apply {
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(settings.accentColor)
-            setPadding(cardPadH / 2, 0, 0, cardPadV / 4)
-        }
-        timeRow.addView(digitalTimeTv)
-        timeRow.addView(amPmTv)
-        addView(timeRow)
-        datePillTv.apply {
-            textSize = 11f
+            textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.06f
-            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(cardPadH, cardPadV / 3, cardPadH, cardPadV / 3)
+            setPadding(LayoutMetrics.dp(ctx, 7), LayoutMetrics.dp(ctx, 2), LayoutMetrics.dp(ctx, 7), LayoutMetrics.dp(ctx, 2))
+        }
+        timeRow.addView(digitalTimeTv)
+        timeRow.addView(amPmTv, LayoutParams(-2, -2).apply { leftMargin = LayoutMetrics.dp(ctx, 7) })
+        addView(timeRow)
+
+        datePillTv.apply {
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            gravity = Gravity.CENTER
+            isSingleLine = true
+            setPadding(cardPadH, LayoutMetrics.dp(ctx, 4), cardPadH, LayoutMetrics.dp(ctx, 4))
         }
         addView(datePillTv, LayoutParams(-2, -2).apply {
-            topMargin = cardPadV / 3
-            bottomMargin = (cardPadV * 0.85f).toInt()
+            topMargin = LayoutMetrics.dp(ctx, 5)
+            bottomMargin = (cardPadV * 0.78f).toInt()
         })
-        // Integrated horizontal weather capsule with temperature on left and condition + city on right.
+
+        // Sleek two-tier theme-adaptive weather card (top: icon + temp + condition, bottom: interactive city pill).
         weatherCapsule.apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = VERTICAL
             isFocusable = false
             isFocusableInTouchMode = false
             isClickable = true
-            setPadding(cardPadH, (cardPadV * 0.70f).toInt(), cardPadH, (cardPadV * 0.70f).toInt())
+            setPadding(cardPadH, (cardPadV * 0.65f).toInt(), cardPadH, (cardPadV * 0.65f).toInt())
             setOnClickListener { showLocationSelectorDialog() }
         }
+
         val cachedVisual = decodeWeatherCode(settings.cachedWeatherCode)
-        val leftTempGroup = LinearLayout(ctx).apply {
+        val topWeatherRow = LinearLayout(ctx).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         weatherIconTv.apply {
             text = cachedVisual.first
-            textSize = 25f
-            setPadding(0, 0, cardPadH / 2, 0)
+            textSize = 23f
+            setPadding(0, 0, LayoutMetrics.dp(ctx, 8), 0)
         }
         tempTv.apply {
             text = settings.prefs.getString(AppSettings.PREF_CACHED_TEMP, "28°C") ?: "28°C"
-            textSize = 21f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-        }
-        leftTempGroup.addView(weatherIconTv)
-        leftTempGroup.addView(tempTv)
-        weatherCapsule.addView(leftTempGroup)
-        val divider = View(ctx).apply {
-            setBackgroundColor(Color.argb(65, 255, 255, 255))
-        }
-        weatherCapsule.addView(divider, LayoutParams(LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 28)).apply {
-            leftMargin = cardPadH / 2
-            rightMargin = cardPadH / 2
-        })
-        val rightInfoCol = LinearLayout(ctx).apply {
-            orientation = VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
+            isSingleLine = true
         }
         condTv.apply {
             text = settings.prefs.getString(AppSettings.PREF_CACHED_COND, cachedVisual.second) ?: cachedVisual.second
-            textSize = 10.5f
+            textSize = 9.8f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(155, 230, 255))
+            gravity = Gravity.END
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
         }
-        rightInfoCol.addView(condTv)
+        topWeatherRow.addView(weatherIconTv)
+        topWeatherRow.addView(tempTv)
+        topWeatherRow.addView(condTv, LayoutParams(0, -2, 1f).apply { leftMargin = LayoutMetrics.dp(ctx, 6) })
+        weatherCapsule.addView(topWeatherRow, LayoutParams(-1, -2))
+
         val savedCity = settings.prefs.getString(AppSettings.PREF_CACHED_CITY, settings.weatherCity.ifBlank { "Auto Location" })
         val modeTag = if (settings.locationMode == "manual") "Manual" else "Auto"
-        cityTv.apply {
-            text = "📍 $savedCity ($modeTag) ▾"
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, cardPadV / 6, 0, 0)
+        cityChip.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(LayoutMetrics.dp(ctx, 9), LayoutMetrics.dp(ctx, 4), LayoutMetrics.dp(ctx, 9), LayoutMetrics.dp(ctx, 4))
+            val pinSz = LayoutMetrics.dp(ctx, 12)
+            addView(pinGlyph, LayoutParams(pinSz, pinSz).apply { rightMargin = LayoutMetrics.dp(ctx, 5) })
+            cityTv.apply {
+                text = "$savedCity • $modeTag ▾"
+                textSize = 9.0f
+                typeface = Typeface.DEFAULT_BOLD
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            addView(cityTv, LayoutParams(-2, -2))
         }
-        rightInfoCol.addView(cityTv)
-        weatherCapsule.addView(rightInfoCol, LayoutParams(0, -2, 1f))
+        weatherCapsule.addView(cityChip, LayoutParams(-1, -2).apply { topMargin = LayoutMetrics.dp(ctx, 7) })
+
         addView(weatherCapsule, LayoutParams(-1, -2))
+        updateTimeDisplay()
         refreshStyle()
     }
-    private fun weatherCapsuleBg(accent: Int) = GradientDrawable(
-        GradientDrawable.Orientation.LEFT_RIGHT,
-        intArrayOf(
-            LayoutMetrics.blendWithAccent(Color.rgb(18, 28, 58), accent, 0.18f, 165),
-            Color.argb(115, 12, 18, 42)
-        )
-    ).apply {
-        cornerRadius = LayoutMetrics.dpF(context, 18f)
-        setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 115))
+
+    private fun weatherCapsuleBg(accent: Int): GradientDrawable {
+        val glass = Themes.getGlassPanelColors(settings.tileColor, accent, elevated = false)
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                LayoutMetrics.blendWithAccent(glass.first(), accent, 0.16f, 165),
+                LayoutMetrics.withAlpha(glass.last(), 135)
+            )
+        ).apply {
+            cornerRadius = LayoutMetrics.dpF(context, 16f)
+            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 110))
+        }
     }
+
     // Opens a D-Pad friendly location dialog supporting Automatic/Manual toggle, quick cities, and live search.
     fun showLocationSelectorDialog() {
         activeDialog?.dismiss()
@@ -217,13 +231,24 @@ class ClockWeatherCardDesign(
             }
         }
         scrollWrapper.addView(box)
-        box.addView(TextView(context).apply {
-            text = "📍  Weather Location"
+
+        val titleRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, gapV)
+        }
+        titleRow.addView(
+            VectorGlyphDesign(context, "pin", Color.rgb(255, 104, 138), Color.rgb(255, 186, 84)),
+            LayoutParams(LayoutMetrics.dp(context, 18), LayoutMetrics.dp(context, 18)).apply { rightMargin = gapH }
+        )
+        titleRow.addView(TextView(context).apply {
+            text = "Weather Location"
             textSize = 14.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
-            setPadding(0, 0, 0, gapV)
         })
+        box.addView(titleRow)
+
         val accentTextCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
         val isLight = Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)
         val modeRow = LinearLayout(context).apply { orientation = HORIZONTAL }
@@ -269,11 +294,11 @@ class ClockWeatherCardDesign(
                     }
                 }
             }
-            modeRow.addView(modeBtn, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            modeRow.addView(modeBtn, LayoutParams(0, -2, 1f).apply {
                 if (idx == 0) rightMargin = gapH
             })
         }
-        box.addView(modeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
+        box.addView(modeRow, LayoutParams(-1, -2).apply { bottomMargin = gapV })
         val suggestionsContainer = LinearLayout(context).apply { orientation = VERTICAL }
         val applySelectedCity: (Themes.CitySpec) -> Unit = { item ->
             settings.locationMode = "manual"
@@ -283,7 +308,7 @@ class ClockWeatherCardDesign(
                 .putFloat(AppSettings.PREF_SAVED_LAT, item.lat.toFloat())
                 .putFloat(AppSettings.PREF_SAVED_LON, item.lon.toFloat())
                 .apply()
-            cityTv.text = "📍 ${item.name} (Manual) ▾"
+            cityTv.text = "${item.name} • Manual ▾"
             dialog.dismiss()
             triggerWeatherRefresh(true)
         }
@@ -300,7 +325,7 @@ class ClockWeatherCardDesign(
                 val row = LinearLayout(context).apply { orientation = HORIZONTAL }
                 pair.forEachIndexed { colIdx, item ->
                     val nameTv = TextView(context).apply {
-                        text = "📍 ${item.name}"
+                        text = item.name
                         textSize = 10.5f
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(primaryCol)
@@ -334,11 +359,11 @@ class ClockWeatherCardDesign(
                         addView(nameTv)
                         if (subTv != null) addView(subTv)
                     }
-                    row.addView(rowBtn, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    row.addView(rowBtn, LayoutParams(0, -2, 1f).apply {
                         if (colIdx == 0 && pair.size > 1) rightMargin = gapH
                     })
                 }
-                suggestionsContainer.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
+                suggestionsContainer.addView(row, LayoutParams(-1, -2).apply { bottomMargin = gapV })
             }
         }
         val inputW = LayoutMetrics.dynamicSpace(context, ratio = 0.34f, minDp = 240, maxDp = 420, horizontal = true)
@@ -358,7 +383,7 @@ class ClockWeatherCardDesign(
                 setStroke(LayoutMetrics.dp(context, 1), settings.accentColor)
             }
         }
-        box.addView(input, LinearLayout.LayoutParams(inputW, -2).apply { bottomMargin = gapV })
+        box.addView(input, LayoutParams(inputW, -2).apply { bottomMargin = gapV })
         val statusTv = TextView(context).apply {
             text = "Choose a city or type 2+ characters"
             textSize = 9.5f
@@ -414,8 +439,10 @@ class ClockWeatherCardDesign(
         }
         dialog.show()
     }
+
     private fun fetchCitySuggestions(query: String): List<Themes.CitySpec> =
         fetchCitySuggestionsWithStatus(query).first
+
     private fun fetchCitySuggestionsWithStatus(query: String): Pair<List<Themes.CitySpec>, String?> {
         try {
             val encoded = URLEncoder.encode(query, "UTF-8")
@@ -462,39 +489,80 @@ class ClockWeatherCardDesign(
             emptyList<Themes.CitySpec>() to (e.message ?: "Network unavailable")
         }
     }
-    // Updates clock face spec, accent, unified glass card surface, and display-proportional sizing.
+
+    // Updates clock face spec, theme-adaptive glass surface, colorful badges, and display-proportional sizing.
     fun refreshStyle() {
         val accent = settings.accentColor
-        amPmTv.setTextColor(accent)
-        clockFaceView.updateSpec(Themes.getClockStyle(settings.clockStyle), accent)
+        val accentSpec = Themes.getAccentSpec(accent, settings.accentName)
+        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
+        val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
+        val isLight = Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)
+        val badgeTextCol = Themes.getAdaptiveTextColor(accentSpec.gradientColors, secondary = false)
+
+        digitalTimeTv.setTextColor(primaryCol)
+        if (isLight) {
+            digitalTimeTv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        } else {
+            digitalTimeTv.setShadowLayer(6f, 0f, 2f, Color.argb(120, 0, 0, 0))
+        }
+
+        amPmTv.setTextColor(badgeTextCol)
+        amPmTv.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            accentSpec.gradientColors.map { LayoutMetrics.withAlpha(it, 215) }.toIntArray()
+        ).apply {
+            cornerRadius = LayoutMetrics.dpF(context, 999f)
+        }
+
+        datePillTv.setTextColor(primaryCol)
+        datePillTv.background = GradientDrawable().apply {
+            setColor(LayoutMetrics.withAlpha(accent, if (isLight) 36 else 44))
+            cornerRadius = LayoutMetrics.dpF(context, 999f)
+            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 130))
+        }
+
+        tempTv.setTextColor(primaryCol)
+        condTv.setTextColor(if (isLight) secondaryCol else accentSpec.gradientColors.lastOrNull() ?: accent)
+        cityTv.setTextColor(primaryCol)
+        cityChip.background = GradientDrawable().apply {
+            setColor(LayoutMetrics.withAlpha(primaryCol, if (isLight) 18 else 26))
+            cornerRadius = LayoutMetrics.dpF(context, 10f)
+            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 90))
+        }
+
+        clockFaceView.updateSpec(
+            newSpec = Themes.getClockStyle(settings.clockStyle),
+            newAccentSpec = accentSpec,
+            themeKey = settings.tileColor
+        )
+
         background = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             Themes.getGlassPanelColors(settings.tileColor, accent, elevated = false)
         ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 24f)
+            cornerRadius = LayoutMetrics.dpF(context, 22f)
             setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 145))
         }
-        datePillTv.background = GradientDrawable().apply {
-            setColor(LayoutMetrics.withAlpha(accent, 42))
-            cornerRadius = LayoutMetrics.dpF(context, 999f)
-            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 120))
-        }
         weatherCapsule.background = weatherCapsuleBg(accent)
+
         val minWidth = Themes.PANEL_WIDTH_OPTIONS.first()
         val isNarrow = settings.panelWidthPct <= minWidth + 2
-        val ratio = if (isNarrow) 0.17f else 0.23f
-        val dialSize = LayoutMetrics.dynamicSpace(context, ratio = ratio, minDp = 105, maxDp = 185, horizontal = false)
+        val ratio = if (isNarrow) 0.17f else 0.22f
+        val dialSize = LayoutMetrics.dynamicSpace(context, ratio = ratio, minDp = 104, maxDp = 178, horizontal = false)
         clockFaceView.layoutParams?.let { lp ->
             lp.width = dialSize
             lp.height = dialSize
         }
-        digitalTimeTv.textSize = if (isNarrow) 21f else 27f
-        datePillTv.textSize = if (isNarrow) 9.5f else 11f
+        digitalTimeTv.textSize = if (isNarrow) 22f else 28f
+        datePillTv.textSize = if (isNarrow) 8.8f else 10f
+        tempTv.textSize = if (isNarrow) 17.5f else 20f
         clockFaceView.requestLayout()
+
         val savedCity = settings.prefs.getString(AppSettings.PREF_CACHED_CITY, settings.weatherCity.ifBlank { "Auto Location" })
         val modeTag = if (settings.locationMode == "manual") "Manual" else "Auto"
-        cityTv.text = "📍 $savedCity ($modeTag) ▾"
+        cityTv.text = "$savedCity • $modeTag ▾"
     }
+
     // Fetches weather safely off the UI thread using manual coordinates or automatic timezone/locale fallback.
     fun triggerWeatherRefresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
@@ -553,11 +621,12 @@ class ClockWeatherCardDesign(
                     weatherIconTv.text = emoji
                     tempTv.text = temp
                     condTv.text = desc
-                    cityTv.text = "📍 $displayCity ($modeTag) ▾"
+                    cityTv.text = "$displayCity • $modeTag ▾"
                 }
             } catch (_: Exception) {}
         }
     }
+
     private fun fetchUrl(urlStr: String): String {
         val conn = URL(urlStr).openConnection() as HttpURLConnection
         return try {
@@ -571,24 +640,30 @@ class ClockWeatherCardDesign(
             conn.disconnect()
         }
     }
+
     private fun decodeWeatherCode(code: Int): Pair<String, String> {
         val matched = Themes.WEATHER_VISUAL_SPECS.find { code in it.range }
         return if (matched != null) matched.emoji to matched.label else "⛅" to "Pleasant Weather"
     }
+
     private fun updateTimeDisplay() {
         timeDateHolder.time = System.currentTimeMillis()
         digitalTimeTv.text = fmtTime.format(timeDateHolder)
         amPmTv.text = fmtAmPm.format(timeDateHolder).uppercase(Locale.ROOT)
         datePillTv.text = fmtDate.format(timeDateHolder).uppercase(Locale.ROOT)
     }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (bgExecutor.isShutdown) bgExecutor = Executors.newSingleThreadExecutor()
+        settings.addStyleListener(styleSyncListener)
         uiHandler.post(clockTicker)
         triggerWeatherRefresh(false)
     }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        settings.removeStyleListener(styleSyncListener)
         uiHandler.removeCallbacks(clockTicker)
         pendingSearchRunnable?.let { uiHandler.removeCallbacks(it) }
         pendingSearchRunnable = null
@@ -596,67 +671,120 @@ class ClockWeatherCardDesign(
         activeDialog = null
         bgExecutor.shutdownNow()
     }
-    // Data-driven clock face renderer supporting all 6 clock styles from Themes.CLOCK_STYLES.
+
+    // Refined luxury clock face renderer supporting all 6 clock models with zero per-frame allocations.
     private class DynamicClockFaceView(ctx: Context) : View(ctx) {
         private val bezelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val innerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val coronaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
-        private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create("serif", Typeface.BOLD)
-        }
+        private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
         private val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
         }
+        private val barBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        private val serifTypeface = Typeface.create("serif", Typeface.BOLD)
+        private val sansTypeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        private val cal = Calendar.getInstance()
         private val shapeRect = RectF()
-        private var styleSpec: Themes.ClockStyleSpec = Themes.CLOCK_STYLES.first()
-        private var accent = Themes.ACCENTS.first().color
-        private val dashEffect = DashPathEffect(floatArrayOf(12f, 10f), 0f)
+        private val barRect = RectF()
+        private val coronaMatrix = Matrix()
+        private val dashEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
         private val fmtDigital24 = SimpleDateFormat("HH:mm", Locale.getDefault())
         private val fmtDigitalSec = SimpleDateFormat(":ss", Locale.getDefault())
         private val clockDateHolder = Date()
+
+        private var styleSpec: Themes.ClockStyleSpec = Themes.CLOCK_STYLES.first()
+        private var accentSpec: Themes.AccentSpec = Themes.ACCENTS.first()
+        private var currentThemeKey = Themes.THEMES.first().key
         private var cachedW = 0f
         private var cachedH = 0f
         private var cachedSpecKey = ""
         private var cachedAccent = 0
+        private var cachedThemeKey = ""
 
-        fun updateSpec(newSpec: Themes.ClockStyleSpec, newAccent: Int) {
+        fun updateSpec(newSpec: Themes.ClockStyleSpec, newAccentSpec: Themes.AccentSpec, themeKey: String) {
             styleSpec = newSpec
-            accent = newAccent
+            accentSpec = newAccentSpec
+            currentThemeKey = themeKey
             cachedSpecKey = ""
             invalidate()
         }
 
         private fun ensureDialShaders(w: Float, h: Float, r: Float, spec: Themes.ClockStyleSpec) {
-            if (w == cachedW && h == cachedH && spec.key == cachedSpecKey && accent == cachedAccent) return
+            if (w == cachedW &&
+                h == cachedH &&
+                spec.key == cachedSpecKey &&
+                accentSpec.color == cachedAccent &&
+                currentThemeKey == cachedThemeKey
+            ) return
             cachedW = w
             cachedH = h
             cachedSpecKey = spec.key
-            cachedAccent = accent
+            cachedAccent = accentSpec.color
+            cachedThemeKey = currentThemeKey
+
+            val themeColors = Themes.getTheme(currentThemeKey).normalColors
+            val isLight = Themes.isLightSurface(themeColors) && !spec.showCoronaHalo
+            val cTop = if (isLight) Color.rgb(245, 250, 255) else LayoutMetrics.blendWithAccent(themeColors.first(), accentSpec.color, 0.16f, 240)
+            val cMid = if (isLight) Color.rgb(220, 234, 250) else Color.rgb(16, 26, 56)
+            val cEdge = if (isLight) Color.rgb(192, 214, 242) else Color.rgb(8, 14, 34)
+
             if (spec.showDialFace) {
                 dialPaint.shader = if (spec.showDigitalReadout && !spec.showActivityRings) {
                     LinearGradient(
                         0f, 0f, w, h,
-                        intArrayOf(Color.argb(180, 22, 32, 66), Color.argb(215, 10, 16, 36)),
-                        null, Shader.TileMode.CLAMP
+                        intArrayOf(cTop, cMid, cEdge),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
                     )
                 } else {
                     RadialGradient(
-                        w / 2f, (h / 2f) * 0.85f, r,
-                        intArrayOf(Color.rgb(34, 48, 96), Color.rgb(16, 24, 54), Color.rgb(8, 12, 28)),
+                        w / 2f, h * 0.42f, r,
+                        intArrayOf(cTop, cMid, cEdge),
                         floatArrayOf(0f, 0.72f, 1f),
                         Shader.TileMode.CLAMP
                     )
                 }
-            }
-            if (spec.showBezelRing && !(spec.showDigitalReadout && !spec.showActivityRings)) {
-                bezelPaint.shader = Themes.createAccentShader(w, h, accent)
             } else {
-                bezelPaint.shader = null
+                dialPaint.shader = RadialGradient(
+                    w / 2f, h / 2f, r,
+                    intArrayOf(LayoutMetrics.withAlpha(accentSpec.color, 36), Color.TRANSPARENT),
+                    null, Shader.TileMode.CLAMP
+                )
             }
+
+            bezelPaint.shader = SweepGradient(
+                w / 2f, h / 2f,
+                intArrayOf(
+                    accentSpec.gradientColors.first(),
+                    accentSpec.gradientColors.last(),
+                    Color.WHITE,
+                    accentSpec.gradientColors.first()
+                ),
+                floatArrayOf(0f, 0.38f, 0.68f, 1f)
+            )
+            if (spec.showCoronaHalo) {
+                coronaPaint.shader = SweepGradient(
+                    w / 2f, h / 2f,
+                    intArrayOf(
+                        Color.argb(235, 255, 224, 118),
+                        LayoutMetrics.withAlpha(accentSpec.color, 210),
+                        Color.argb(120, 128, 195, 255),
+                        Color.argb(235, 255, 224, 118)
+                    ),
+                    null
+                )
+            }
+            barFillPaint.shader = LinearGradient(
+                w * 0.22f, 0f, w * 0.78f, 0f,
+                accentSpec.gradientColors, null, Shader.TileMode.CLAMP
+            )
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -667,140 +795,197 @@ class ClockWeatherCardDesign(
             val cy = h / 2f
             val r = minOf(cx, cy) - LayoutMetrics.dpF(context, 4f)
             if (r <= 0f) return
+
             val spec = styleSpec
             ensureDialShaders(w, h, r, spec)
-            if (spec.showDialFace) {
-                if (spec.showDigitalReadout && !spec.showActivityRings) {
-                    val pad = LayoutMetrics.dpF(context, 6f)
-                    shapeRect.set(pad, pad, w - pad, h - pad)
-                    canvas.drawRoundRect(shapeRect, r * spec.cornerRadiusRatio, r * spec.cornerRadiusRatio, dialPaint)
-                } else {
-                    canvas.drawCircle(cx, cy, r, dialPaint)
-                }
+            val accent = accentSpec.color
+            val accentMid = accentSpec.gradientColors.getOrElse(1) { accent }
+            val accentEnd = accentSpec.gradientColors.lastOrNull() ?: accent
+            val isLight = Themes.isLightSurface(Themes.getTheme(currentThemeKey).normalColors) && !spec.showCoronaHalo
+            val dialPrimaryText = if (isLight) Color.rgb(22, 34, 62) else Color.WHITE
+            val dialMutedText = if (isLight) Color.argb(185, 42, 62, 102) else Color.argb(195, 205, 228, 252)
+
+            cal.timeInMillis = System.currentTimeMillis()
+            val sec = cal.get(Calendar.SECOND)
+            val min = cal.get(Calendar.MINUTE) + sec / 60f
+            val hr = (cal.get(Calendar.HOUR) % 12) + min / 60f
+
+            if (spec.showDigitalReadout && !spec.showActivityRings) {
+                val pad = LayoutMetrics.dpF(context, 6f)
+                shapeRect.set(pad, pad, w - pad, h - pad)
+                canvas.drawRoundRect(shapeRect, r * spec.cornerRadiusRatio, r * spec.cornerRadiusRatio, dialPaint)
+            } else {
+                canvas.drawCircle(cx, cy, r, dialPaint)
             }
+
             if (spec.showCoronaHalo) {
-                bezelPaint.strokeWidth = LayoutMetrics.dpF(context, 6f)
-                bezelPaint.color = LayoutMetrics.withAlpha(accent, 75)
-                canvas.drawCircle(cx, cy, r * 0.96f, bezelPaint)
-                bezelPaint.strokeWidth = LayoutMetrics.dpF(context, 2.2f)
-                bezelPaint.color = Color.WHITE
-                canvas.drawCircle(cx, cy, r * 0.93f, bezelPaint)
+                coronaMatrix.setRotate(sec * 6f, cx, cy)
+                coronaPaint.shader?.setLocalMatrix(coronaMatrix)
+                coronaPaint.strokeWidth = LayoutMetrics.dpF(context, 5.5f)
+                coronaPaint.alpha = 115
+                canvas.drawCircle(cx, cy, r * 0.96f, coronaPaint)
+
+                coronaPaint.strokeWidth = LayoutMetrics.dpF(context, 2.2f)
+                coronaPaint.alpha = 240
+                canvas.drawCircle(cx, cy, r * 0.92f, coronaPaint)
             } else if (spec.showBezelRing) {
                 if (spec.showDigitalReadout && !spec.showActivityRings) {
                     val pad = LayoutMetrics.dpF(context, 6f)
                     shapeRect.set(pad, pad, w - pad, h - pad)
-                    arcPaint.style = Paint.Style.STROKE
-                    arcPaint.strokeWidth = LayoutMetrics.dpF(context, 2.2f)
-                    arcPaint.color = accent
-                    canvas.drawRoundRect(shapeRect, r * spec.cornerRadiusRatio, r * spec.cornerRadiusRatio, arcPaint)
+                    bezelPaint.strokeWidth = LayoutMetrics.dpF(context, 2.4f)
+                    canvas.drawRoundRect(shapeRect, r * spec.cornerRadiusRatio, r * spec.cornerRadiusRatio, bezelPaint)
                 } else {
-                    bezelPaint.strokeWidth = LayoutMetrics.dpF(context, 3.2f)
+                    bezelPaint.strokeWidth = LayoutMetrics.dpF(context, 2.8f)
                     canvas.drawCircle(cx, cy, r, bezelPaint)
                 }
             }
+
             if (spec.dashedOuterRing) {
                 innerRingPaint.style = Paint.Style.STROKE
-                innerRingPaint.strokeWidth = LayoutMetrics.dpF(context, 2f)
-                innerRingPaint.color = LayoutMetrics.withAlpha(accent, 145)
+                innerRingPaint.strokeWidth = LayoutMetrics.dpF(context, 1.8f)
+                innerRingPaint.color = LayoutMetrics.withAlpha(accent, 165)
                 innerRingPaint.pathEffect = dashEffect
                 canvas.drawCircle(cx, cy, r * spec.outerRingRatio, innerRingPaint)
                 innerRingPaint.pathEffect = null
-                innerRingPaint.strokeWidth = LayoutMetrics.dpF(context, 1.2f)
-                innerRingPaint.color = Color.argb(65, 255, 255, 255)
+
+                innerRingPaint.strokeWidth = LayoutMetrics.dpF(context, 1.0f)
+                innerRingPaint.color = LayoutMetrics.withAlpha(dialMutedText, 75)
                 canvas.drawCircle(cx, cy, r * spec.innerRingRatio, innerRingPaint)
-            } else if (spec.showDialFace && !spec.showDigitalReadout) {
+
+                // Orbiting seconds satellite dot gliding around the outer dashed orbit ring.
+                val satRad = Math.toRadians((sec * 6f - 90f).toDouble())
+                val satX = (cx + cos(satRad) * r * spec.outerRingRatio).toFloat()
+                val satY = (cy + sin(satRad) * r * spec.outerRingRatio).toFloat()
+                handPaint.style = Paint.Style.FILL
+                handPaint.color = LayoutMetrics.withAlpha(accentEnd, 95)
+                canvas.drawCircle(satX, satY, LayoutMetrics.dpF(context, 6f), handPaint)
+                handPaint.color = accent
+                canvas.drawCircle(satX, satY, LayoutMetrics.dpF(context, 3.2f), handPaint)
+            } else if (spec.showDialFace && !spec.showDigitalReadout && !spec.showActivityRings) {
                 innerRingPaint.style = Paint.Style.STROKE
                 innerRingPaint.strokeWidth = LayoutMetrics.dpF(context, 1f)
-                innerRingPaint.color = Color.argb(75, 255, 255, 255)
-                canvas.drawCircle(cx, cy, r * spec.outerRingRatio, innerRingPaint)
+                innerRingPaint.color = LayoutMetrics.withAlpha(dialMutedText, 65)
+                canvas.drawCircle(cx, cy, r * spec.innerRingRatio * 0.72f, innerRingPaint)
             }
-            val cal = Calendar.getInstance()
+
             if (spec.showActivityRings) {
-                val hrSweep = (((cal.get(Calendar.HOUR) % 12) + cal.get(Calendar.MINUTE) / 60f) / 12f) * 360f
-                val minSweep = (cal.get(Calendar.MINUTE) / 60f) * 360f
-                val secSweep = (cal.get(Calendar.SECOND) / 60f) * 360f
-                drawRing(canvas, cx, cy, r * 0.90f, LayoutMetrics.dpF(context, 4.5f), accent, secSweep)
-                drawRing(canvas, cx, cy, r * 0.77f, LayoutMetrics.dpF(context, 4.5f), Color.rgb(92, 235, 195), minSweep)
-                drawRing(canvas, cx, cy, r * 0.64f, LayoutMetrics.dpF(context, 4.5f), Color.rgb(255, 188, 82), hrSweep)
+                val hrSweep = (hr / 12f) * 360f
+                val minSweep = (min / 60f) * 360f
+                val secSweep = (sec / 60f) * 360f
+                val sw = LayoutMetrics.dpF(context, 4.4f)
+                drawRing(canvas, cx, cy, r * 0.90f, sw, accent, secSweep, dialMutedText)
+                drawRing(canvas, cx, cy, r * 0.76f, sw, Color.rgb(62, 232, 198), minSweep, dialMutedText)
+                drawRing(canvas, cx, cy, r * 0.62f, sw, Color.rgb(255, 194, 72), hrSweep, dialMutedText)
             } else if (spec.showProgressArcs) {
-                val secSweep = (cal.get(Calendar.SECOND) / 60f) * 360f
-                val minSweep = (cal.get(Calendar.MINUTE) / 60f) * 360f
-                drawRing(canvas, cx, cy, r * spec.outerRingRatio, LayoutMetrics.dpF(context, 5f), accent, secSweep)
-                drawRing(canvas, cx, cy, r * spec.innerRingRatio, LayoutMetrics.dpF(context, 3.5f), Color.rgb(120, 235, 195), minSweep)
+                val secSweep = (sec / 60f) * 360f
+                val minSweep = (min / 60f) * 360f
+                drawRing(canvas, cx, cy, r * spec.outerRingRatio, LayoutMetrics.dpF(context, 4.6f), accent, secSweep, dialMutedText)
+                drawRing(canvas, cx, cy, r * spec.innerRingRatio, LayoutMetrics.dpF(context, 3.2f), Color.rgb(88, 235, 205), minSweep, dialMutedText)
             }
+
             if (spec.showTicks) {
                 for (i in 0 until 60) {
                     val ang = Math.toRadians((i * 6 - 90).toDouble())
                     val isHour = i % 5 == 0
-                    tickPaint.strokeWidth = LayoutMetrics.dpF(context, if (isHour) 2.2f else 1f)
-                    tickPaint.color = if (isHour) accent else Color.argb(90, 210, 230, 255)
-                    val inner = r * if (isHour) 0.81f else 0.84f
-                    val outer = r * 0.87f
+                    val isCardinal = i % 15 == 0
+                    tickPaint.strokeWidth = LayoutMetrics.dpF(context, if (isCardinal) 2.6f else if (isHour) 1.8f else 0.9f)
+                    tickPaint.color = when {
+                        isCardinal -> accentEnd
+                        isHour -> accent
+                        else -> LayoutMetrics.withAlpha(dialMutedText, 95)
+                    }
+                    val inner = r * if (isCardinal) 0.78f else if (isHour) 0.81f else 0.85f
+                    val outer = r * 0.88f
                     canvas.drawLine(
                         (cx + cos(ang) * inner).toFloat(), (cy + sin(ang) * inner).toFloat(),
                         (cx + cos(ang) * outer).toFloat(), (cy + sin(ang) * outer).toFloat(), tickPaint
                     )
                 }
             }
+
             if (spec.showNumerals) {
+                numPaint.typeface = serifTypeface
                 for (hrNum in 1..12) {
                     val ang = Math.toRadians((hrNum * 30 - 90).toDouble())
                     val isCardinal = hrNum % 3 == 0
-                    numPaint.typeface = Typeface.create("serif", Typeface.BOLD)
-                    numPaint.textSize = r * if (isCardinal) 0.19f else 0.145f
-                    numPaint.color = if (isCardinal) Color.WHITE else Color.argb(215, 205, 225, 250)
+                    numPaint.textSize = r * if (isCardinal) 0.19f else 0.14f
+                    numPaint.color = if (isCardinal) dialPrimaryText else dialMutedText
                     val numDist = r * spec.innerRingRatio
                     val nx = (cx + cos(ang) * numDist).toFloat()
                     val ny = (cy + sin(ang) * numDist).toFloat() - ((numPaint.descent() + numPaint.ascent()) / 2f)
                     canvas.drawText(hrNum.toString(), nx, ny, numPaint)
                 }
             }
+
             if (spec.showDigitalReadout) {
-                clockDateHolder.time = System.currentTimeMillis()
+                clockDateHolder.time = cal.timeInMillis
                 val timeStr = fmtDigital24.format(clockDateHolder)
                 val secStr = fmtDigitalSec.format(clockDateHolder)
-                val scale = if (spec.showActivityRings) 0.72f else 1.0f
-                numPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                val scale = if (spec.showActivityRings) 0.66f else 1.0f
+                numPaint.typeface = sansTypeface
                 numPaint.textSize = r * 0.36f * scale
-                numPaint.color = Color.WHITE
-                canvas.drawText(timeStr, cx, cy - r * 0.03f * scale, numPaint)
-                numPaint.textSize = r * 0.22f * scale
-                numPaint.color = accent
-                canvas.drawText(secStr, cx, cy + r * 0.26f * scale, numPaint)
+                numPaint.color = dialPrimaryText
+                canvas.drawText(timeStr, cx, cy - r * 0.02f * scale, numPaint)
+
+                numPaint.textSize = r * 0.21f * scale
+                numPaint.color = accentEnd
+                canvas.drawText(secStr, cx, cy + r * 0.27f * scale, numPaint)
+
+                if (!spec.showActivityRings) {
+                    val barW = w * 0.56f
+                    val barH = LayoutMetrics.dpF(context, 4.5f)
+                    val barY = cy + r * 0.48f
+                    barBgPaint.color = LayoutMetrics.withAlpha(dialMutedText, 48)
+                    barRect.set(cx - barW / 2f, barY, cx + barW / 2f, barY + barH)
+                    canvas.drawRoundRect(barRect, barH, barH, barBgPaint)
+
+                    val progW = barW * (sec / 60f).coerceIn(0.05f, 1f)
+                    barRect.set(cx - barW / 2f, barY, (cx - barW / 2f) + progW, barY + barH)
+                    canvas.drawRoundRect(barRect, barH, barH, barFillPaint)
+                }
             }
+
             if (spec.showHands) {
-                drawHands(canvas, cx, cy, r * spec.handScaleRatio)
+                drawHands(canvas, cx, cy, r * spec.handScaleRatio, hr, min, sec, dialPrimaryText, accentMid, accentEnd)
             }
         }
-        private fun drawRing(canvas: Canvas, cx: Float, cy: Float, radius: Float, strokeW: Float, color: Int, sweepDeg: Float) {
+
+        private fun drawRing(
+            canvas: Canvas, cx: Float, cy: Float, radius: Float,
+            strokeW: Float, color: Int, sweepDeg: Float, trackCol: Int
+        ) {
             arcPaint.style = Paint.Style.STROKE
             arcPaint.strokeWidth = strokeW
-            arcPaint.color = Color.argb(40, 255, 255, 255)
+            arcPaint.color = LayoutMetrics.withAlpha(trackCol, 38)
             shapeRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
             canvas.drawArc(shapeRect, 0f, 360f, false, arcPaint)
             arcPaint.color = color
             canvas.drawArc(shapeRect, -90f, sweepDeg, false, arcPaint)
         }
-        private fun drawHands(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-            val cal = Calendar.getInstance()
-            val sec = cal.get(Calendar.SECOND)
-            val min = cal.get(Calendar.MINUTE) + sec / 60f
-            val hr = (cal.get(Calendar.HOUR) % 12) + min / 60f
-            drawHand(canvas, cx, cy, (hr * 30f - 90f), r * 0.45f, 4.4f, Color.WHITE)
-            drawHand(canvas, cx, cy, (min * 6f - 90f), r * 0.66f, 2.8f, Color.rgb(185, 230, 255))
-            drawHand(canvas, cx, cy, (sec * 6f - 90f), r * 0.76f, 1.5f, accent)
+
+        private fun drawHands(
+            canvas: Canvas, cx: Float, cy: Float, r: Float,
+            hr: Float, min: Float, sec: Int,
+            primaryCol: Int, minCol: Int, secCol: Int
+        ) {
+            drawHand(canvas, cx, cy, (hr * 30f - 90f), r * 0.46f, 0f, 4.2f, primaryCol)
+            drawHand(canvas, cx, cy, (min * 6f - 90f), r * 0.68f, 0f, 2.6f, minCol)
+            drawHand(canvas, cx, cy, (sec * 6f - 90f), r * 0.78f, r * 0.14f, 1.4f, secCol)
             handPaint.style = Paint.Style.FILL
-            handPaint.color = accent
-            canvas.drawCircle(cx, cy, LayoutMetrics.dpF(context, 5f), handPaint)
-            handPaint.color = Color.WHITE
-            canvas.drawCircle(cx, cy, LayoutMetrics.dpF(context, 2f), handPaint)
+            handPaint.color = secCol
+            canvas.drawCircle(cx, cy, LayoutMetrics.dpF(context, 4.8f), handPaint)
+            handPaint.color = primaryCol
+            canvas.drawCircle(cx, cy, LayoutMetrics.dpF(context, 2.0f), handPaint)
         }
-        private fun drawHand(canvas: Canvas, cx: Float, cy: Float, deg: Float, len: Float, strokeDp: Float, col: Int) {
+
+        private fun drawHand(canvas: Canvas, cx: Float, cy: Float, deg: Float, len: Float, tail: Float, strokeDp: Float, col: Int) {
             val rad = Math.toRadians(deg.toDouble())
+            val cosA = cos(rad).toFloat()
+            val sinA = sin(rad).toFloat()
             handPaint.style = Paint.Style.STROKE
             handPaint.strokeWidth = LayoutMetrics.dpF(context, strokeDp)
             handPaint.color = col
-            canvas.drawLine(cx, cy, (cx + cos(rad) * len).toFloat(), (cy + sin(rad) * len).toFloat(), handPaint)
+            canvas.drawLine(cx - cosA * tail, cy - sinA * tail, cx + cosA * len, cy + sinA * len, handPaint)
         }
     }
 }

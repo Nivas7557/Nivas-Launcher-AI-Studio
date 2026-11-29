@@ -19,6 +19,7 @@ import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import shree.tvhome.PanelHub
@@ -27,6 +28,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.MoodPresets
 import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 
 object StyleCustomizePanel {
 
@@ -132,14 +134,14 @@ object StyleCustomizePanel {
         val hiddenCount = settings.getHiddenApps().size
         val greetSub = settings.greetingPhrase.ifBlank { "Auto Time" }
         val userStudioItems = listOf(
-            makeActionTile(ctx, settings, "👤", settings.userName, "Profile & Avatar") { onEditProfile() },
-            makeActionTile(ctx, settings, "👁", "Hidden Apps", "$hiddenCount Hidden") {
+            makeActionTile(ctx, settings, "user", settings.userName, "Profile & Avatar") { onEditProfile() },
+            makeActionTile(ctx, settings, "eye", "Hidden Apps", "$hiddenCount Hidden") {
                 onCloseDrawer(); onOpenHidden()
             },
-            makeActionTile(ctx, settings, "💬", "Greeting", greetSub) {
+            makeActionTile(ctx, settings, "sparkle", "Greeting", greetSub) {
                 showGreetingDialog(ctx, settings, onLiveRefresh, onRefreshPanel)
             },
-            makeActionTile(ctx, settings, "🖼", "Wallpaper", settings.liveWallpaperMode) { v ->
+            makeActionTile(ctx, settings, "image", "Wallpaper", settings.liveWallpaperMode) { v ->
                 onOpenWallpaper((v.tag as? String) ?: PanelHub.TAG_WALLPAPER_TRIGGER)
             }.apply { tag = PanelHub.TAG_WALLPAPER_TRIGGER }
         )
@@ -341,18 +343,59 @@ object StyleCustomizePanel {
         }
     }
 
+    private fun resolveStudioBadge(icon: String, accent: Int): PanelSurfaceKit.IconBadgeStyle = when (icon) {
+        "user" -> PanelSurfaceKit.IconBadgeStyle("user", Color.rgb(78, 212, 255), Color.rgb(162, 128, 255))
+        "eye" -> PanelSurfaceKit.IconBadgeStyle("eye", Color.rgb(255, 112, 168), Color.rgb(255, 182, 88))
+        "sparkle" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(255, 206, 72), Color.rgb(255, 118, 152))
+        "image" -> PanelSurfaceKit.IconBadgeStyle("image", Color.rgb(68, 232, 188), Color.rgb(88, 172, 255))
+        "📐" -> PanelSurfaceKit.IconBadgeStyle("grid", Color.rgb(72, 218, 255), Color.rgb(112, 245, 192))
+        "◫" -> PanelSurfaceKit.IconBadgeStyle("tv", Color.rgb(188, 128, 255), Color.rgb(92, 198, 255))
+        "❖" -> PanelSurfaceKit.IconBadgeStyle("apps", Color.rgb(255, 132, 188), Color.rgb(172, 98, 255))
+        "🏷" -> PanelSurfaceKit.IconBadgeStyle("pin", Color.rgb(255, 198, 72), Color.rgb(255, 112, 122))
+        "🌈" -> PanelSurfaceKit.IconBadgeStyle("sun", Color.rgb(255, 118, 162), Color.rgb(255, 212, 88))
+        "✨" -> PanelSurfaceKit.IconBadgeStyle("bolt", Color.rgb(92, 238, 198), Color.rgb(78, 168, 255))
+        "🎨" -> PanelSurfaceKit.IconBadgeStyle("moon", Color.rgb(182, 128, 255), Color.rgb(255, 138, 198))
+        else -> PanelSurfaceKit.resolveIconBadgeStyle(icon, accent)
+    }
+
+    private fun makeBadgeView(ctx: Context, style: PanelSurfaceKit.IconBadgeStyle): FrameLayout {
+        val bSize = LayoutMetrics.dp(ctx, 24)
+        val gSize = LayoutMetrics.dp(ctx, 14)
+        return FrameLayout(ctx).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    LayoutMetrics.withAlpha(style.primary, 64),
+                    LayoutMetrics.withAlpha(style.secondary, 34)
+                )
+            ).apply {
+                cornerRadius = LayoutMetrics.dpF(ctx, 8f)
+                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(style.primary, 145))
+            }
+            addView(
+                VectorGlyphDesign(ctx, style.glyphKey, style.primary, style.secondary),
+                FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER)
+            )
+            layoutParams = LinearLayout.LayoutParams(bSize, bSize).apply {
+                rightMargin = LayoutMetrics.dp(ctx, 7)
+            }
+        }
+    }
+
     private fun makeExpandableTile(
         ctx: Context, settings: AppSettings, icon: String, title: String, getSub: () -> String, onToggle: () -> Unit
     ) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val padH = LayoutMetrics.dynamicSpace(ctx, 0.01f, 8, 14, true)
+        val padH = LayoutMetrics.dynamicSpace(ctx, 0.008f, 7, 12, true)
         val padV = LayoutMetrics.dynamicSpace(ctx, 0.008f, 5, 10, false)
         setPadding(padH, padV, padH, padV)
         isFocusable = true; isClickable = true
+        val badgeStyle = resolveStudioBadge(icon, settings.accentColor)
+        val badgeView = makeBadgeView(ctx, badgeStyle)
         val leftCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val titleTv = TextView(ctx).apply { text = "$icon $title"; textSize = 9.6f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
-        val subTv = TextView(ctx).apply { text = getSub(); textSize = 8.2f; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        val titleTv = TextView(ctx).apply { text = title; textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        val subTv = TextView(ctx).apply { text = getSub(); textSize = 8.0f; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
         leftCol.addView(titleTv); leftCol.addView(subTv)
         val arrowTv = TextView(ctx).apply { text = "▾"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD }
         val syncVisuals = {
@@ -360,7 +403,7 @@ object StyleCustomizePanel {
             titleTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
             subTv.text = getSub()
             val surfaceColors = Themes.getTheme(settings.tileColor).normalColors
-            val subCol = if (Themes.isLightSurface(surfaceColors)) Themes.getAdaptiveTextColor(surfaceColors, true) else settings.accentColor
+            val subCol = if (Themes.isLightSurface(surfaceColors)) Themes.getAdaptiveTextColor(surfaceColors, true) else badgeStyle.primary
             subTv.setTextColor(subCol); arrowTv.setTextColor(subCol)
         }
         syncVisuals(); settings.addStyleListener(syncVisuals)
@@ -370,25 +413,31 @@ object StyleCustomizePanel {
         })
         setOnFocusChangeListener { v, f -> AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 4f); syncVisuals() }
         setOnClickListener { onToggle(); syncVisuals() }
+        addView(badgeView)
         addView(leftCol, LinearLayout.LayoutParams(0, -2, 1f)); addView(arrowTv)
     }
 
     private fun makeActionTile(
         ctx: Context, settings: AppSettings, icon: String, title: String, sub: String, onClick: (View) -> Unit
     ) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
+        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val padH = LayoutMetrics.dynamicSpace(ctx, 0.01f, 8, 14, true)
+        val padH = LayoutMetrics.dynamicSpace(ctx, 0.008f, 7, 12, true)
         val padV = LayoutMetrics.dynamicSpace(ctx, 0.008f, 5, 10, false)
         setPadding(padH, padV, padH, padV)
         isFocusable = true; isClickable = true
-        val titleTv = TextView(ctx).apply { text = "$icon $title"; textSize = 9.6f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
-        val subTv = TextView(ctx).apply { text = sub; textSize = 8.2f; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        val badgeStyle = resolveStudioBadge(icon, settings.accentColor)
+        val badgeView = makeBadgeView(ctx, badgeStyle)
+        val textCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val titleTv = TextView(ctx).apply { text = title; textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        val subTv = TextView(ctx).apply { text = sub; textSize = 8.0f; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        textCol.addView(titleTv)
+        textCol.addView(subTv)
         val syncColors = {
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, hasFocus(), settings.tileColor)
             titleTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
             val surfaceColors = Themes.getTheme(settings.tileColor).normalColors
-            subTv.setTextColor(if (Themes.isLightSurface(surfaceColors)) Themes.getAdaptiveTextColor(surfaceColors, true) else settings.accentColor)
+            subTv.setTextColor(if (Themes.isLightSurface(surfaceColors)) Themes.getAdaptiveTextColor(surfaceColors, true) else badgeStyle.primary)
         }
         syncColors(); settings.addStyleListener(syncColors)
         addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -397,7 +446,8 @@ object StyleCustomizePanel {
         })
         setOnFocusChangeListener { v, f -> AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 4f); syncColors() }
         setOnClickListener { v -> onClick(v) }
-        addView(titleTv); addView(subTv)
+        addView(badgeView)
+        addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
     // Opens the Greeting & Typography Studio dialog with live preview, 4 phrase modes, and 3 font families.

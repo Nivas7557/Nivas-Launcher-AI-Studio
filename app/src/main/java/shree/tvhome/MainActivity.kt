@@ -31,6 +31,7 @@ import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.LiveBackdrop
 import shree.tvhome.core.SleepReminderReceiver
 import shree.tvhome.core.Themes
+import shree.tvhome.core.db.LauncherCacheRepository
 import shree.tvhome.design.AppTileDesign
 import shree.tvhome.design.AppsShelfDesign
 import shree.tvhome.design.ClockWeatherCardDesign
@@ -115,6 +116,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = AppSettings(this)
+        LauncherCacheRepository.getInstance(applicationContext).warmUpAsync(settings)
         settings.addStyleListener(sleepTimerListener)
         sleepTimerListener()
         @Suppress("DEPRECATION")
@@ -156,6 +158,19 @@ class MainActivity : Activity() {
         try { unregisterReceiver(ambientReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(remoteSimReceiver) } catch (_: Exception) {}
         AppsShelfDesign.clearCache()
+        LauncherCacheRepository.getInstance(applicationContext).trimMemory()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_MODERATE) {
+            LauncherCacheRepository.getInstance(applicationContext).trimMemory()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        LauncherCacheRepository.getInstance(applicationContext).trimMemory()
     }
     // Syncs app shelf and refreshes weather data when returning to the home screen.
     override fun onResume() {

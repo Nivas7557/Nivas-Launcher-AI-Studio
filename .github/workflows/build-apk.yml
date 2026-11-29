@@ -24,21 +24,36 @@ jobs:
           PRIVATE_REPO: 'Nivas7557/My_Generated_Apks'
           PRIVATE_BRANCH: 'main'
         run: |
+          export GIT_TERMINAL_PROMPT=0
+          PAT_TOKEN="$(printf '%s' "${PAT_TOKEN:-}" | tr -d '[:space:]')"
+          if [ -z "$PAT_TOKEN" ]; then
+            echo "::error::TESTER_REPO_TOKEN secret is empty or not set in this repository. Add a valid GitHub PAT (with Contents Read & Write access to ${PRIVATE_REPO}) in Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
           mkdir -p ~/.android
           HOST="github.com"
           REPO_URL="https://x-access-token:${PAT_TOKEN}@${HOST}/${PRIVATE_REPO}.git"
           if git clone --depth 1 --branch "$PRIVATE_BRANCH" "$REPO_URL" private_apk_repo; then
             echo "Cloned existing private storage repo."
-          elif [ -z "$(git ls-remote "$REPO_URL" 2>/dev/null)" ]; then
-            mkdir -p private_apk_repo
-            cd private_apk_repo
-            git init
-            git remote add origin "$REPO_URL"
-            git checkout -b "$PRIVATE_BRANCH"
-            cd ..
           else
-            echo "::error::Failed to clone private_apk_repo! Aborting so signing keystore is never overwritten."
-            exit 1
+            LS_OUT=""
+            if LS_OUT=$(git ls-remote "$REPO_URL"); then
+              if [ -z "$LS_OUT" ]; then
+                echo "Private storage repo is empty; initializing branch '$PRIVATE_BRANCH'."
+                mkdir -p private_apk_repo
+                cd private_apk_repo
+                git init
+                git remote add origin "$REPO_URL"
+                git checkout -b "$PRIVATE_BRANCH"
+                cd ..
+              else
+                echo "::error::Failed to clone branch '$PRIVATE_BRANCH' from ${PRIVATE_REPO}! Aborting so signing keystore is never overwritten."
+                exit 1
+              fi
+            else
+              echo "::error::Git authentication failed for ${PRIVATE_REPO}. Check that TESTER_REPO_TOKEN is valid, not expired, and has Contents (Read & Write) permission on ${PRIVATE_REPO}."
+              exit 1
+            fi
           fi
           if [ -s private_apk_repo/_signing/shree_tvhome_debug.keystore ]; then
             cp private_apk_repo/_signing/shree_tvhome_debug.keystore ~/.android/debug.keystore
@@ -106,7 +121,11 @@ jobs:
           SAFE_BRANCH=$(echo "$BRANCH_NAME" | tr '/' '_')
           TARGET_FOLDER="${REPO_NAME}_${SAFE_BRANCH}"
           HOST="github.com"
+          export GIT_TERMINAL_PROMPT=0
+          PAT_TOKEN="$(printf '%s' "${PAT_TOKEN:-}" | tr -d '[:space:]')"
+          REPO_URL="https://x-access-token:${PAT_TOKEN}@${HOST}/${PRIVATE_REPO}.git"
           cd private_apk_repo
+          git remote set-url origin "$REPO_URL"
           mkdir -p "$TARGET_FOLDER"
           cd "$TARGET_FOLDER"
           OLDEST=$((MAX_BUILDS - 1))

@@ -62,6 +62,7 @@ class TopHeaderBar(
         val icon: String,
         val label: String?,
         val tint: Int,
+        val secondaryTint: Int,
         val tag: String,
         val onClick: () -> Unit
     )
@@ -128,17 +129,17 @@ class TopHeaderBar(
         }
 
         val navItems = listOf(
-            NavActionSpec("pill", "mic", "Voice Search", Color.rgb(120, 195, 255), "nav_voice") { callbacks.onVoiceSearch() },
-            NavActionSpec("ram", "bolt", "RAM", Color.rgb(255, 215, 95), "nav_ram") {
+            NavActionSpec("pill", "mic", "Voice Search", Color.rgb(72, 208, 255), Color.rgb(162, 128, 255), "nav_voice") { callbacks.onVoiceSearch() },
+            NavActionSpec("ram", "bolt", "RAM", Color.rgb(255, 212, 72), Color.rgb(255, 118, 68), "nav_ram") {
                 System.gc()
                 updateRamInfo()
                 Toast.makeText(context, ramTv.text, Toast.LENGTH_SHORT).show()
             },
-            NavActionSpec("wifi", "wifi", "WI-FI", Color.WHITE, "nav_wifi") { callbacks.onWifiClick() },
-            NavActionSpec("circle", "bell", null, Color.rgb(255, 210, 95), "nav_alerts") { callbacks.onAlertsClick() },
-            NavActionSpec("circle", "sparkle", null, Color.rgb(175, 145, 255), "nav_customize") { callbacks.onCustomizeClick() },
-            NavActionSpec("circle", "gear", null, Color.WHITE, "nav_quick") { callbacks.onQuickSettingsClick() },
-            NavActionSpec("circle", "power", null, Color.rgb(255, 115, 130), "nav_power") { callbacks.onPowerClick() }
+            NavActionSpec("wifi", "wifi", "WI-FI", Color.rgb(88, 215, 255), Color.rgb(138, 245, 205), "nav_wifi") { callbacks.onWifiClick() },
+            NavActionSpec("circle", "bell", null, Color.rgb(255, 210, 78), Color.rgb(255, 116, 122), "nav_alerts") { callbacks.onAlertsClick() },
+            NavActionSpec("circle", "sparkle", null, Color.rgb(208, 122, 255), Color.rgb(72, 224, 245), "nav_customize") { callbacks.onCustomizeClick() },
+            NavActionSpec("circle", "gear", null, Color.rgb(74, 225, 198), Color.rgb(122, 178, 255), "nav_quick") { callbacks.onQuickSettingsClick() },
+            NavActionSpec("circle", "power", null, Color.rgb(255, 102, 128), Color.rgb(255, 178, 86), "nav_power") { callbacks.onPowerClick() }
         )
 
         navItems.forEachIndexed { index, spec ->
@@ -146,8 +147,8 @@ class TopHeaderBar(
             val view = when (spec.kind) {
                 "ram" -> buildRamPill(spec)
                 "wifi" -> buildWifiWidget(spec, barHeight)
-                "circle" -> makeVectorCircleButton(spec.icon, spec.tint, spec.tag, spec.onClick)
-                else -> makeVectorPill(spec.icon, spec.label.orEmpty(), spec.tint, spec.tag, spec.onClick)
+                "circle" -> makeVectorCircleButton(spec.icon, spec.tint, spec.secondaryTint, spec.tag, spec.onClick)
+                else -> makeVectorPill(spec.icon, spec.label.orEmpty(), spec.tint, spec.secondaryTint, spec.tag, spec.onClick)
             }
             val lpSpec = if (spec.kind == "circle") {
                 LinearLayout.LayoutParams(barHeight, barHeight)
@@ -248,11 +249,16 @@ class TopHeaderBar(
         }
 
         syncLiveStatus(refreshProfile = true)
-        settings.addStyleListener { greetingCard.setAccentColor(settings.accentColor) }
+        val syncGreetingAccent = { greetingCard.setAccentColor(settings.accentColor) }
+        settings.addStyleListener(syncGreetingAccent)
+        addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncGreetingAccent) }
+        })
     }
 
     private fun buildRamPill(spec: NavActionSpec): View {
-        ramTv = makeText(spec.label.orEmpty(), 12.5f, Color.WHITE, true)
+        ramTv = makeText(spec.label.orEmpty(), 12.5f, Themes.getPrimaryTextColor(settings.tileColor), true)
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 16, horizontal = true)
         val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.022f, minDp = 13, maxDp = 18, horizontal = false)
         return LinearLayout(context).apply {
@@ -262,14 +268,23 @@ class TopHeaderBar(
             setPadding(padH, 0, padH, 0)
             isFocusable = true
             isClickable = true
-            addView(VectorGlyphDesign(context, spec.icon, spec.tint), LinearLayout.LayoutParams(iconSize, iconSize).apply {
+            addView(VectorGlyphDesign(context, spec.icon, spec.tint, spec.secondaryTint), LinearLayout.LayoutParams(iconSize, iconSize).apply {
                 rightMargin = padH / 2
             })
             addView(ramTv)
-            background = pillBg(false, settings.accentColor)
+            val syncVisual = {
+                background = pillBg(hasFocus(), settings.accentColor)
+                ramTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+            }
+            syncVisual()
+            settings.addStyleListener(syncVisual)
+            addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncVisual) }
+            })
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.06f, 6f)
-                v.background = pillBg(f, settings.accentColor)
+                syncVisual()
             }
             setOnClickListener { spec.onClick() }
         }
@@ -282,8 +297,8 @@ class TopHeaderBar(
         }
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 18, horizontal = true)
         val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.024f, minDp = 14, maxDp = 19, horizontal = false)
-        wifiIconView = VectorGlyphDesign(context, spec.icon, spec.tint)
-        wifiLabelTv = makeText(spec.label.orEmpty(), 13f, Color.WHITE, true)
+        wifiIconView = VectorGlyphDesign(context, spec.icon, spec.tint, spec.secondaryTint)
+        wifiLabelTv = makeText(spec.label.orEmpty(), 13f, Themes.getPrimaryTextColor(settings.tileColor), true)
         wifiPill = LinearLayout(context).apply {
             tag = spec.tag
             orientation = LinearLayout.HORIZONTAL
@@ -295,19 +310,30 @@ class TopHeaderBar(
                 rightMargin = padH / 2
             })
             addView(wifiLabelTv)
-            background = pillBg(false, settings.accentColor)
-            setOnFocusChangeListener { v, f ->
-                AnimationController.animateFocus(v, f, settings.motionStyle, 1.07f, 8f)
+            val syncWifiBg = {
+                wifiLabelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+                val f = hasFocus()
                 if (wifiStateMode == 2) {
                     val green = Color.rgb(46, 232, 138)
-                    v.background = GradientDrawable().apply {
+                    background = GradientDrawable().apply {
                         setColor(if (f) Color.argb(125, 34, 130, 86) else Color.argb(75, 24, 98, 64))
                         setStroke(LayoutMetrics.dp(context, if (f) 2 else 1), if (f) Color.WHITE else green)
                         cornerRadius = LayoutMetrics.dpF(context, 22f)
                     }
+                    wifiLabelTv.setTextColor(Color.WHITE)
                 } else {
-                    v.background = pillBg(f, settings.accentColor)
+                    background = pillBg(f, settings.accentColor)
                 }
+            }
+            syncWifiBg()
+            settings.addStyleListener(syncWifiBg)
+            addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncWifiBg) }
+            })
+            setOnFocusChangeListener { v, f ->
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.07f, 8f)
+                syncWifiBg()
             }
             setOnClickListener { spec.onClick() }
         }
@@ -444,8 +470,9 @@ class TopHeaderBar(
         when (newMode) {
             2 -> {
                 val green = Color.rgb(46, 232, 138)
-                wifiIconView.setIcon("wifi", green)
+                wifiIconView.setIcon("wifi", green, Color.rgb(122, 250, 215))
                 wifiLabelTv.text = "WI-FI"
+                wifiLabelTv.setTextColor(Color.WHITE)
                 wifiPill.background = GradientDrawable().apply {
                     setColor(Color.argb(75, 24, 98, 64))
                     setStroke(LayoutMetrics.dp(context, 2), green)
@@ -465,7 +492,8 @@ class TopHeaderBar(
                 startPendulumSwing()
             }
             1 -> {
-                wifiIconView.setIcon("wifi", Color.rgb(92, 184, 255))
+                wifiIconView.setIcon("wifi", Color.rgb(92, 184, 255), Color.rgb(165, 232, 255))
+                wifiLabelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
                 wifiBubbleTv.visibility = View.GONE
                 wifiPill.background = pillBg(true, Color.rgb(92, 184, 255))
                 breatheAnim = ValueAnimator.ofFloat(0.96f, 1.04f).apply {
@@ -483,8 +511,9 @@ class TopHeaderBar(
                 handler.post(cycleRunnable)
             }
             else -> {
-                wifiIconView.setIcon("wifi", Color.WHITE)
+                wifiIconView.setIcon("wifi", Color.rgb(88, 215, 255), Color.rgb(138, 245, 205))
                 wifiLabelTv.text = "WI-FI"
+                wifiLabelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
                 wifiPill.background = pillBg(false, settings.accentColor)
                 wifiBubbleTv.rotation = 0f
                 handler.post(cycleRunnable)
@@ -593,7 +622,7 @@ class TopHeaderBar(
         }
     }
 
-    private fun makeVectorPill(icon: String, label: String, iconTint: Int, tagStr: String, onClick: () -> Unit) = LinearLayout(context).apply {
+    private fun makeVectorPill(icon: String, label: String, iconTint: Int, secondaryTint: Int, tagStr: String, onClick: () -> Unit) = LinearLayout(context).apply {
         tag = tagStr
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
@@ -602,38 +631,62 @@ class TopHeaderBar(
         setPadding(padH, 0, padH, 0)
         isFocusable = true
         isClickable = true
-        addView(VectorGlyphDesign(context, icon, iconTint), LinearLayout.LayoutParams(iconSize, iconSize).apply {
+        addView(VectorGlyphDesign(context, icon, iconTint, secondaryTint), LinearLayout.LayoutParams(iconSize, iconSize).apply {
             rightMargin = padH / 2
         })
-        addView(makeText(label, 13f, Color.WHITE, true))
-        background = pillBg(false, settings.accentColor)
+        val labelTv = makeText(label, 13f, Themes.getPrimaryTextColor(settings.tileColor), true)
+        addView(labelTv)
+        val syncVisual = {
+            background = pillBg(hasFocus(), settings.accentColor)
+            labelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+        }
+        syncVisual()
+        settings.addStyleListener(syncVisual)
+        addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncVisual) }
+        })
         setOnFocusChangeListener { v, f ->
             AnimationController.animateFocus(v, f, settings.motionStyle, 1.07f, 8f)
-            v.background = pillBg(f, settings.accentColor)
+            syncVisual()
         }
         setOnClickListener { onClick() }
     }
 
-    private fun makeVectorCircleButton(icon: String, tint: Int, tagStr: String, onClick: () -> Unit) = FrameLayout(context).apply {
+    private fun makeVectorCircleButton(icon: String, tint: Int, secondaryTint: Int, tagStr: String, onClick: () -> Unit) = FrameLayout(context).apply {
         tag = tagStr
         isFocusable = true
         isClickable = true
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(62, 22, 32, 68))
-            setStroke(LayoutMetrics.dp(context, 1), Color.argb(105, 255, 255, 255))
-        }
         val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.026f, minDp = 16, maxDp = 22, horizontal = false)
-        val iv = VectorGlyphDesign(context, icon, tint)
+        val iv = VectorGlyphDesign(context, icon, tint, secondaryTint)
         addView(iv, LayoutParams(iconSize, iconSize, Gravity.CENTER))
+        val syncVisual = {
+            val f = hasFocus()
+            val glass = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = f)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    LayoutMetrics.blendWithAccent(glass.first(), tint, if (f) 0.24f else 0.12f, if (f) 215 else 155),
+                    LayoutMetrics.withAlpha(glass.last(), if (f) 205 else 140)
+                )
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(
+                    LayoutMetrics.dp(context, if (f) 2 else 1),
+                    if (f) tint else LayoutMetrics.withAlpha(tint, 135)
+                )
+            }
+        }
+        syncVisual()
+        settings.addStyleListener(syncVisual)
+        addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncVisual) }
+        })
         setOnClickListener { onClick() }
         setOnFocusChangeListener { v, f ->
             AnimationController.animateFocus(v, f, settings.motionStyle, 1.15f, 8f)
-            v.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (f) Color.argb(120, 255, 255, 255) else Color.argb(62, 22, 32, 68))
-                setStroke(LayoutMetrics.dp(context, if (f) 2 else 1), if (f) settings.accentColor else Color.argb(105, 255, 255, 255))
-            }
+            syncVisual()
             when (icon) {
                 "gear" -> iv.animate().rotation(if (f) 60f else 0f).setDuration(240).start()
                 "bell" -> iv.animate().rotation(if (f) 18f else 0f).setDuration(200).start()
@@ -642,10 +695,21 @@ class TopHeaderBar(
         }
     }
 
-    private fun pillBg(focused: Boolean, accent: Int) = GradientDrawable().apply {
-        setColor(if (focused) Color.argb(110, 255, 255, 255) else Color.argb(54, 22, 32, 68))
-        setStroke(LayoutMetrics.dp(context, if (focused) 2 else 1), if (focused) accent else Color.argb(95, 255, 255, 255))
-        cornerRadius = LayoutMetrics.dpF(context, 22f)
+    private fun pillBg(focused: Boolean, accent: Int): GradientDrawable {
+        val glass = Themes.getGlassPanelColors(settings.tileColor, accent, elevated = focused)
+        return GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(
+                LayoutMetrics.withAlpha(glass.first(), if (focused) 215 else 155),
+                LayoutMetrics.withAlpha(glass.last(), if (focused) 205 else 140)
+            )
+        ).apply {
+            setStroke(
+                LayoutMetrics.dp(context, if (focused) 2 else 1),
+                if (focused) accent else LayoutMetrics.withAlpha(accent, 110)
+            )
+            cornerRadius = LayoutMetrics.dpF(context, 22f)
+        }
     }
 
     private fun makeText(value: String, size: Float, color: Int, bold: Boolean) = TextView(context).apply {

@@ -1,6 +1,6 @@
 // Important instructions:
 // - Dedicated focus glow & glass silhouette surface for app tiles (Heart, Circle, Squircle, Classic).
-// - Renders per-app dominant icon backlight aura, exponential breathing focus halo, and diagonal air-fog shimmer.
+// - Cache all gradient shaders outside dispatchDraw so focused tile animation runs with zero allocations and zero lag.
 package shree.tvhome.design
 
 import android.animation.ValueAnimator
@@ -43,12 +43,18 @@ class FocusAppGlowDesign(
     private var cachedHeight = 0f
     private var cachedThemeKey = ""
     private var cachedFocusState = false
+    private var cachedGlowColor = 0
+
     init {
         setWillNotDraw(false)
         clipChildren = false
         clipToPadding = false
         outlineProvider = null
     }
+
+    // Returns the active glow color for this app tile, falling back to current accent when unavailable.
+    fun getDominantGlowColor(): Int = if (appDominantColor != 0) appDominantColor else settings.accentColor
+
     // Updates the app's dominant icon color without recreating the view.
     fun setDominantColor(color: Int) {
         if (appDominantColor != color) {
@@ -57,6 +63,7 @@ class FocusAppGlowDesign(
             invalidate()
         }
     }
+
     // Starts or stops the smooth breathing halo and diagonal air-fog shimmer on focus change.
     fun setFocusVisualActive(active: Boolean) {
         focusAnim?.cancel()
@@ -80,12 +87,14 @@ class FocusAppGlowDesign(
             invalidate()
         }
     }
+
     // Cancels active animations cleanly when detached from window to keep RAM and CPU idle.
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         focusAnim?.cancel()
         focusAnim = null
     }
+
     // Builds the silhouette path (Heart, Circle, Classic, or Squircle) dynamically from current bounds.
     private fun buildSilhouettePath(w: Float, h: Float, inset: Float) {
         shapePath.reset()
@@ -113,13 +122,21 @@ class FocusAppGlowDesign(
             }
         }
     }
-    // Rebuilds cached gradient shaders only when view dimensions, theme, or focus state change.
+
+    // Rebuilds cached gradient shaders only when view dimensions, theme, focus state, or glow color change.
     private fun ensureShaders(w: Float, h: Float, focused: Boolean, glowColor: Int) {
-        if (w == cachedWidth && h == cachedHeight && settings.tileColor == cachedThemeKey && focused == cachedFocusState) return
+        if (w == cachedWidth &&
+            h == cachedHeight &&
+            settings.tileColor == cachedThemeKey &&
+            focused == cachedFocusState &&
+            glowColor == cachedGlowColor
+        ) return
         cachedWidth = w
         cachedHeight = h
         cachedThemeKey = settings.tileColor
         cachedFocusState = focused
+        cachedGlowColor = glowColor
+
         val theme = Themes.getTheme(settings.tileColor)
         val baseCols = if (focused) theme.focusedColors else theme.normalColors
         val tintedCols = baseCols.mapIndexed { idx, col ->
@@ -132,47 +149,48 @@ class FocusAppGlowDesign(
             intArrayOf(Color.argb(if (focused) 85 else 42, 255, 255, 255), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
+        auraPaint.shader = RadialGradient(
+            w * 0.5f, h * 0.38f, maxOf(w, h) * 0.72f,
+            intArrayOf(LayoutMetrics.withAlpha(glowColor, 190), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP
+        )
+        shimmerPaint.shader = LinearGradient(
+            0f, 0f, w * 0.55f, h * 0.25f,
+            intArrayOf(Color.TRANSPARENT, Color.argb(58, 255, 255, 255), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP
+        )
     }
-    // Draws glass fill, per-app dominant backlight aura, child icon/label, shimmer sweep, and breathing border.
+
+    // Draws glass fill, cached per-app aura, child icon/label, shimmer sweep, and breathing border with zero allocations.
     override fun dispatchDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val focused = hasFocus()
-        val glowColor = if (appDominantColor != 0) appDominantColor else settings.accentColor
+        val glowColor = getDominantGlowColor()
         ensureShaders(w, h, focused, glowColor)
         buildSilhouettePath(w, h, LayoutMetrics.dpF(context, 1.5f))
         canvas.drawPath(shapePath, bgPaint)
         if (focused) {
-            val auraAlpha = (95 + (breathPhase * 75)).toInt().coerceIn(80, 185)
-            auraPaint.shader = RadialGradient(
-                w * 0.5f, h * 0.38f, maxOf(w, h) * 0.70f,
-                intArrayOf(LayoutMetrics.withAlpha(glowColor, auraAlpha), Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP
-            )
+            auraPaint.alpha = (130 + (breathPhase * 110)).toInt().coerceIn(110, 250)
             canvas.drawPath(shapePath, auraPaint)
         }
         val saveCount = canvas.save()
         canvas.clipPath(shapePath)
         super.dispatchDraw(canvas)
         canvas.drawRect(sheenRect, topSheenPaint)
-        if (focused && shimmerFraction in 0f..1f) {
+        if (focused && shimmerFraction in 0f..1f && shimmerPaint.shader != null) {
             val sweepX = (-0.5f + shimmerFraction * 2.0f) * w
-            shimmerPaint.shader = LinearGradient(
-                0f, 0f, w * 0.55f, h * 0.25f,
-                intArrayOf(Color.TRANSPARENT, Color.argb(58, 255, 255, 255), Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP
-            )
             shimmerMatrix.setTranslate(sweepX, 0f)
             shimmerPaint.shader.setLocalMatrix(shimmerMatrix)
             canvas.drawRect(0f, 0f, w, h, shimmerPaint)
         }
         canvas.restoreToCount(saveCount)
         if (focused) {
-            outerHaloPaint.strokeWidth = LayoutMetrics.dpF(context, 4.5f + (breathPhase * 2.5f))
-            outerHaloPaint.color = LayoutMetrics.withAlpha(glowColor, (120 + breathPhase * 110).toInt())
+            outerHaloPaint.strokeWidth = LayoutMetrics.dpF(context, 4.2f + (breathPhase * 2.2f))
+            outerHaloPaint.color = LayoutMetrics.withAlpha(glowColor, (125 + breathPhase * 105).toInt())
             canvas.drawPath(shapePath, outerHaloPaint)
-            rimPaint.strokeWidth = LayoutMetrics.dpF(context, 2.3f)
+            rimPaint.strokeWidth = LayoutMetrics.dpF(context, 2.2f)
             rimPaint.color = Color.WHITE
             canvas.drawPath(shapePath, rimPaint)
         } else {

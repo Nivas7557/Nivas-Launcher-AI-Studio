@@ -14,6 +14,7 @@ import android.os.StatFs
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -24,6 +25,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.DeviceSpecs
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 import java.util.Locale
 
 object QuickControlsPanel {
@@ -82,29 +84,53 @@ object QuickControlsPanel {
                 clipToPadding = false
             }
             pair.forEachIndexed { colIdx, tile ->
+                val badgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(tile.icon, settings.accentColor)
+                val badgeSize = LayoutMetrics.dp(ctx, 26)
+                val glyphSize = LayoutMetrics.dp(ctx, 15)
+                val iconBadge = FrameLayout(ctx).apply {
+                    background = android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(
+                            LayoutMetrics.withAlpha(badgeStyle.primary, 64),
+                            LayoutMetrics.withAlpha(badgeStyle.secondary, 36)
+                        )
+                    ).apply {
+                        cornerRadius = LayoutMetrics.dpF(ctx, 8f)
+                        setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(badgeStyle.primary, 145))
+                    }
+                    addView(
+                        VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary),
+                        FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
+                    )
+                }
                 val titleTv = TextView(ctx).apply {
-                    text = "${tile.icon}  ${tile.title}"
-                    textSize = 10f
+                    text = tile.title
+                    textSize = 9.8f
                     typeface = Typeface.DEFAULT_BOLD
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val subTv = TextView(ctx).apply {
                     text = tile.subtitle
-                    textSize = 8.2f
+                    textSize = 8.0f
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
-                    setPadding(0, gapV / 4, 0, 0)
+                    setPadding(0, gapV / 5, 0, 0)
+                }
+                val textCol = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(titleTv)
+                    addView(subTv)
                 }
 
                 val card = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
+                    orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(padH, padV, padH, padV)
                     isFocusable = true
                     isClickable = true
-                    addView(titleTv)
-                    addView(subTv)
+                    addView(iconBadge, LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = padH / 2 })
+                    addView(textCol, LinearLayout.LayoutParams(0, -2, 1f))
                 }
 
                 val syncTileColors = {
@@ -180,11 +206,13 @@ object QuickControlsPanel {
             val next = !settings.eyeComfortEnabled
             settings.eyeComfortEnabled = next
             PictureAudioPanel.applyWarmTintOverlay(ctx, if (next) 35 else 0)
-            updateActionRowContent(
+            PanelSurfaceKit.updateActionRow(
+                ctx,
                 eyeRow,
                 if (next) "🌙" else "👁",
                 "Eye Comfort Mode",
-                if (next) "Active • Warm blue-light filter" else "Off • Standard display warmth"
+                if (next) "Active • Warm blue-light filter" else "Off • Standard display warmth",
+                settings.accentColor
             )
         }
         panel.addView(eyeRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
@@ -201,11 +229,13 @@ object QuickControlsPanel {
             val curIdx = sleepOptions.indexOfFirst { it.first == settings.sleepTimerMins }.coerceAtLeast(0)
             val nextSpec = sleepOptions[(curIdx + 1) % sleepOptions.size]
             settings.sleepTimerMins = nextSpec.first
-            updateActionRowContent(
+            PanelSurfaceKit.updateActionRow(
+                ctx,
                 sleepRow,
                 "⏲️",
                 "Sleep Timer: ${nextSpec.second}",
-                "Tap to cycle Off → 15m → 30m → 60m → 120m"
+                "Tap to cycle Off → 15m → 30m → 60m → 120m",
+                settings.accentColor
             )
             Toast.makeText(
                 ctx,
@@ -255,14 +285,6 @@ object QuickControlsPanel {
         val freeGb = (stat.blockSizeLong * stat.availableBlocksLong) / 1_073_741_824.0
         String.format(Locale.US, "%.1f GB Free", freeGb)
     } catch (_: Exception) { "" }
-
-    // Updates icon, title, and subtitle on a PanelSurfaceKit action row without replacing the view.
-    private fun updateActionRowContent(row: LinearLayout, icon: String, title: String, sub: String) {
-        (row.getChildAt(0) as? TextView)?.text = icon
-        val mid = row.getChildAt(1) as? LinearLayout
-        (mid?.getChildAt(0) as? TextView)?.text = title
-        (mid?.getChildAt(1) as? TextView)?.text = sub
-    }
 
     // Computes current app heap usage dynamically.
     private fun getRamSummary(ctx: Context): String = try {

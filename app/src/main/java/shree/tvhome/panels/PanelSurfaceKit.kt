@@ -19,17 +19,24 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 import java.util.Locale
 
 object PanelSurfaceKit {
 
-    fun addSectionHeader(ctx: Context, parent: LinearLayout, settings: AppSettings, label: String) {
+    fun addSectionHeader(ctx: Context, parent: LinearLayout, settings: AppSettings, label: String, dotColor: Int = 0) {
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dot = View(ctx)
         val tv = TextView(ctx).apply {
             text = label.uppercase(Locale.ROOT)
             textSize = 8.8f
@@ -38,21 +45,29 @@ object PanelSurfaceKit {
         }
         val applyColor = {
             val surfaceColors = Themes.getTheme(settings.tileColor).normalColors
+            val effectiveDot = if (dotColor != 0) dotColor else settings.accentColor
+            dot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(effectiveDot)
+            }
             tv.setTextColor(
                 if (Themes.isLightSurface(surfaceColors)) {
                     Themes.getAdaptiveTextColor(surfaceColors, secondary = false)
                 } else {
-                    settings.accentColor
+                    effectiveDot
                 }
             )
         }
         applyColor()
         settings.addStyleListener(applyColor)
-        tv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        row.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(applyColor) }
         })
-        parent.addView(tv, LinearLayout.LayoutParams(-1, -2).apply {
+        val dotSize = dp(ctx, 6)
+        row.addView(dot, LinearLayout.LayoutParams(dotSize, dotSize).apply { rightMargin = dp(ctx, 6) })
+        row.addView(tv)
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(ctx, 10)
             bottomMargin = dp(ctx, 5)
         })
@@ -259,13 +274,11 @@ object PanelSurfaceKit {
                 if (lastFillW != safeFillW || lastAccent != settings.accentColor) {
                     lastFillW = safeFillW
                     lastAccent = settings.accentColor
+                    val spec = Themes.getAccentSpec(settings.accentColor, settings.accentName)
+                    val cols = spec.gradientColors.map { LayoutMetrics.withAlpha(it, 215) }.toIntArray()
                     fillPaint.shader = LinearGradient(
                         0f, 0f, safeFillW, 0f,
-                        intArrayOf(
-                            LayoutMetrics.withAlpha(settings.accentColor, 225),
-                            LayoutMetrics.withAlpha(settings.accentColor, 140)
-                        ),
-                        null, Shader.TileMode.CLAMP
+                        cols, null, Shader.TileMode.CLAMP
                     )
                 }
                 canvas.drawRect(0f, 0f, fillW, h, fillPaint)
@@ -311,6 +324,38 @@ object PanelSurfaceKit {
         }
     }
 
+    data class IconBadgeStyle(val glyphKey: String, val primary: Int, val secondary: Int)
+
+    // Maps symbol/emoji or semantic keys to vibrant duo-tone vector glyphs for colorful panels.
+    fun resolveIconBadgeStyle(icon: String, fallbackAccent: Int): IconBadgeStyle = when (icon.trim()) {
+        "☀", "brightness" -> IconBadgeStyle("sun", Color.rgb(255, 206, 62), Color.rgb(255, 118, 62))
+        "🔊", "🔈", "🔇", "🎧", "speaker" -> IconBadgeStyle("speaker", Color.rgb(72, 224, 248), Color.rgb(92, 138, 255))
+        "📶", "wifi" -> IconBadgeStyle("wifi", Color.rgb(58, 232, 168), Color.rgb(68, 198, 255))
+        "🔵", "bluetooth" -> IconBadgeStyle("bluetooth", Color.rgb(88, 178, 255), Color.rgb(154, 108, 255))
+        "📺", "tv" -> IconBadgeStyle("tv", Color.rgb(255, 112, 168), Color.rgb(172, 98, 255))
+        "💾", "📦", "storage" -> IconBadgeStyle("storage", Color.rgb(122, 238, 132), Color.rgb(42, 196, 175))
+        "🌙", "moon" -> IconBadgeStyle("moon", Color.rgb(255, 212, 92), Color.rgb(178, 132, 255))
+        "👁", "eye" -> IconBadgeStyle("eye", Color.rgb(86, 216, 255), Color.rgb(112, 245, 192))
+        "⏲️", "🕰️", "clock" -> IconBadgeStyle("clock", Color.rgb(188, 128, 255), Color.rgb(255, 118, 182))
+        "🚀", "⚡", "bolt" -> IconBadgeStyle("bolt", Color.rgb(255, 196, 64), Color.rgb(255, 92, 128))
+        "🔔", "🔕", "bell" -> IconBadgeStyle("bell", Color.rgb(255, 208, 72), Color.rgb(255, 118, 92))
+        "📍", "pin" -> IconBadgeStyle("pin", Color.rgb(255, 104, 138), Color.rgb(255, 186, 84))
+        "🔄", "refresh" -> IconBadgeStyle("refresh", Color.rgb(72, 224, 182), Color.rgb(88, 172, 255))
+        "‹", "back" -> IconBadgeStyle("back", Color.rgb(138, 208, 255), Color.rgb(198, 148, 255))
+        "✦", "🎛", "sparkle" -> IconBadgeStyle("sparkle", Color.rgb(212, 128, 255), Color.rgb(78, 228, 245))
+        "⚙", "gear" -> IconBadgeStyle("gear", Color.rgb(78, 228, 198), Color.rgb(118, 172, 255))
+        "🔓", "🛡", "power" -> IconBadgeStyle("power", Color.rgb(255, 108, 132), Color.rgb(255, 182, 86))
+        "🖼", "image" -> IconBadgeStyle("image", Color.rgb(98, 218, 255), Color.rgb(212, 122, 255))
+        else -> IconBadgeStyle(
+            when {
+                icon.all { it.isLetterOrDigit() } -> icon.lowercase(Locale.ROOT)
+                else -> "sparkle"
+            },
+            fallbackAccent,
+            Color.rgb(120, 225, 255)
+        )
+    }
+
     fun makeActionRow(
         ctx: Context,
         settings: AppSettings,
@@ -318,18 +363,34 @@ object PanelSurfaceKit {
         title: String,
         sub: String,
         trailingText: String = "›",
+        iconTint: Int = 0,
         onClick: () -> Unit
     ) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9))
+        setPadding(dp(ctx, 11), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
         isFocusable = true
         isClickable = true
 
-        val iconTv = TextView(ctx).apply {
-            text = icon
-            textSize = 14f
-            setPadding(0, 0, dp(ctx, 10), 0)
+        val resolved = resolveIconBadgeStyle(icon, if (iconTint != 0) iconTint else settings.accentColor)
+        val badgeSize = dp(ctx, 28)
+        val glyphSize = dp(ctx, 16)
+        val glyphView = VectorGlyphDesign(ctx, resolved.glyphKey, resolved.primary, resolved.secondary).apply {
+            tag = "row_glyph"
+        }
+        val iconBadge = FrameLayout(ctx).apply {
+            tag = "row_badge"
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    LayoutMetrics.withAlpha(resolved.primary, 58),
+                    LayoutMetrics.withAlpha(resolved.secondary, 34)
+                )
+            ).apply {
+                cornerRadius = LayoutMetrics.dpF(ctx, 9f)
+                setStroke(dp(ctx, 1), LayoutMetrics.withAlpha(resolved.primary, 135))
+            }
+            addView(glyphView, FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER))
         }
         val titleTv = TextView(ctx).apply {
             text = title
@@ -354,10 +415,9 @@ object PanelSurfaceKit {
             val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
             val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
             background = glassCardBg(ctx, settings.accentColor, hasFocus(), settings.tileColor)
-            iconTv.setTextColor(settings.accentColor)
             titleTv.setTextColor(primaryCol)
             subTv.setTextColor(secondaryCol)
-            trailTv.setTextColor(primaryCol)
+            trailTv.setTextColor(if (hasFocus()) primaryCol else resolved.primary)
         }
         syncVisuals()
         settings.addStyleListener(syncVisuals)
@@ -372,12 +432,32 @@ object PanelSurfaceKit {
         }
         setOnClickListener { onClick() }
 
-        addView(iconTv)
+        addView(iconBadge, LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = dp(ctx, 10) })
         val mid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         mid.addView(titleTv)
         mid.addView(subTv)
         addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
         addView(trailTv)
+    }
+
+    // Updates an existing makeActionRow icon badge, title, and subtitle smoothly in-place.
+    fun updateActionRow(ctx: Context, row: LinearLayout, icon: String, title: String, sub: String, fallbackAccent: Int) {
+        val resolved = resolveIconBadgeStyle(icon, fallbackAccent)
+        val badge = row.findViewWithTag<FrameLayout>("row_badge")
+        badge?.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                LayoutMetrics.withAlpha(resolved.primary, 58),
+                LayoutMetrics.withAlpha(resolved.secondary, 34)
+            )
+        ).apply {
+            cornerRadius = LayoutMetrics.dpF(ctx, 9f)
+            setStroke(dp(ctx, 1), LayoutMetrics.withAlpha(resolved.primary, 135))
+        }
+        badge?.findViewWithTag<VectorGlyphDesign>("row_glyph")?.setIcon(resolved.glyphKey, resolved.primary, resolved.secondary)
+        val mid = row.getChildAt(1) as? LinearLayout
+        (mid?.getChildAt(0) as? TextView)?.text = title
+        (mid?.getChildAt(1) as? TextView)?.text = sub
     }
 
     private fun dp(ctx: Context, v: Int): Int = LayoutMetrics.dp(ctx, v)

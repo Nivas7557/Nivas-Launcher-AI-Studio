@@ -16,6 +16,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AlertsListener
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
+import shree.tvhome.core.Themes
 
 object AlertsPowerPanel {
 
@@ -74,12 +75,14 @@ object AlertsPowerPanel {
             clipToPadding = false
         }
 
+        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
+        val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
         if (alerts.isNotEmpty()) {
             topBar.addView(TextView(ctx).apply {
                 text = "Clear All"
                 textSize = 9f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                setTextColor(primaryCol)
                 setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
                 isFocusable = true
                 background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
@@ -91,7 +94,7 @@ object AlertsPowerPanel {
                     AlertsListener.clearAllAlerts()
                     listHolder.removeAllViews()
                     headerCountTv.text = "LIVE SYSTEM ALERTS (0)"
-                    listHolder.addView(emptyAlertView(ctx))
+                    listHolder.addView(emptyAlertView(ctx, secondaryCol))
                 }
             })
         }
@@ -100,7 +103,7 @@ object AlertsPowerPanel {
         panel.addView(listHolder, LinearLayout.LayoutParams(-1, -2))
 
         if (alerts.isEmpty()) {
-            listHolder.addView(emptyAlertView(ctx))
+            listHolder.addView(emptyAlertView(ctx, secondaryCol))
             return
         }
 
@@ -124,7 +127,7 @@ object AlertsPowerPanel {
                     listHolder.removeView(v)
                     val rem = AlertsListener.getAlerts().size
                     headerCountTv.text = "LIVE SYSTEM ALERTS ($rem)"
-                    if (rem == 0) listHolder.addView(emptyAlertView(ctx))
+                    if (rem == 0) listHolder.addView(emptyAlertView(ctx, secondaryCol))
                 }
             }
             val row1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -138,14 +141,14 @@ object AlertsPowerPanel {
                 text = "${item.timeStr}  ›"
                 textSize = 8.5f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(Color.argb(180, 255, 255, 255))
+                setTextColor(secondaryCol)
             })
             card.addView(row1)
             card.addView(TextView(ctx).apply {
                 text = item.title
                 textSize = 10.5f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                setTextColor(primaryCol)
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, dp(ctx, 3), 0, dp(ctx, 1))
@@ -153,7 +156,7 @@ object AlertsPowerPanel {
             card.addView(TextView(ctx).apply {
                 text = item.text
                 textSize = 9f
-                setTextColor(Color.argb(195, 215, 232, 250))
+                setTextColor(secondaryCol)
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
             })
@@ -199,10 +202,10 @@ object AlertsPowerPanel {
         )
     }
 
-    private fun emptyAlertView(ctx: Context): TextView = TextView(ctx).apply {
+    private fun emptyAlertView(ctx: Context, textCol: Int): TextView = TextView(ctx).apply {
         text = "No active notifications right now"
         textSize = 10.5f
-        setTextColor(Color.argb(180, 210, 230, 250))
+        setTextColor(textCol)
         gravity = android.view.Gravity.CENTER
         setPadding(0, dp(ctx, 28), 0, dp(ctx, 28))
     }

@@ -32,5 +32,8 @@
     public static int w(...);
 }
 
+# Keep generated RoomDatabase implementations under R8 shrinking.
+-keep class * extends androidx.room.RoomDatabase
+-dontwarn androidx.room.**
 -dontwarn kotlin.**
 -dontwarn kotlinx.**

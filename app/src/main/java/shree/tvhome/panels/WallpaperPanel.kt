@@ -9,12 +9,15 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.LiveBackdrop
+import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 
 object WallpaperPanel {
     // Builds smart modes, live scenes, custom gallery photo options, and zoom/pan pills.
@@ -45,9 +48,10 @@ object WallpaperPanel {
                 clipToPadding = false
             }
             modePair.forEachIndexed { idx, spec ->
+                val badgeIcon = if (spec.key == LiveBackdrop.MODE_SMART) "sparkle" else "clock"
                 autoRow.addView(
                     makeVisualCard(
-                        ctx, settings, spec.icon, spec.name, spec.subtitle,
+                        ctx, settings, badgeIcon, spec.name, spec.subtitle,
                         spec.swatch,
                         !hasCustomImage && curMode == spec.key,
                         onFocusPreview = {
@@ -86,8 +90,16 @@ object WallpaperPanel {
             }
             scenePair.forEachIndexed { idx, spec ->
                 val sel = !hasCustomImage && curMode == spec.key
+                val glyph = when (spec.key) {
+                    LiveBackdrop.MODE_MORNING -> "sparkle"
+                    LiveBackdrop.MODE_PASTEL -> "bolt"
+                    LiveBackdrop.MODE_SUNSET -> "sun"
+                    LiveBackdrop.MODE_AQUA -> "tv"
+                    LiveBackdrop.MODE_RAIN -> "wifi"
+                    else -> "moon"
+                }
                 val card = makeVisualCard(
-                    ctx, settings, spec.icon, spec.name,
+                    ctx, settings, glyph, spec.name,
                     spec.particleKind, spec.swatch, sel,
                     onFocusPreview = {
                         settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
@@ -118,9 +130,9 @@ object WallpaperPanel {
         }
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "CUSTOM GALLERY PHOTO")
         val pickCard = makeVisualCard(
-            ctx, settings, "🖼", "Choose Photo",
+            ctx, settings, "image", "Choose Photo",
             settings.wpScaleMode,
-            intArrayOf(Color.argb(85, 255, 255, 255), Color.argb(38, 255, 255, 255)),
+            intArrayOf(Color.argb(95, 58, 128, 225), Color.argb(65, 32, 62, 138)),
             hasCustomImage
         ) {
             onPickNewImage()
@@ -129,10 +141,10 @@ object WallpaperPanel {
         if (hasCustomImage) {
             val auraOn = settings.photoWeatherAura
             val auraCard = makeVisualCard(
-                ctx, settings, if (auraOn) "🌦️" else "🚫",
+                ctx, settings, if (auraOn) "sparkle" else "eye",
                 "Weather Aura",
-                settings.cachedWeatherCode.toString(),
-                intArrayOf(Color.argb(80, 68, 165, 235), Color.argb(40, 32, 52, 95)),
+                if (auraOn) "Active • Dynamic Sky" else "Paused",
+                intArrayOf(Color.argb(95, 42, 162, 225), Color.argb(55, 28, 52, 108)),
                 auraOn
             ) {
                 settings.photoWeatherAura = !auraOn
@@ -172,18 +184,19 @@ object WallpaperPanel {
                 onLiveUpdate()
             }
         }
+        val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
         val donePill = TextView(ctx).apply {
             text = "✓  Apply & Back"
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(activeCol)
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
-            background = pillBg(ctx, false, true, settings.accentColor)
+            background = pillBg(ctx, false, true, settings.accentColor, settings.tileColor)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 3f)
-                v.background = pillBg(ctx, f, true, settings.accentColor)
+                v.background = pillBg(ctx, f, true, settings.accentColor, settings.tileColor)
             }
             setOnClickListener { onDone() }
         }
@@ -208,6 +221,7 @@ object WallpaperPanel {
             }
         })
     }
+
     // Rebuilds panel options in-place after committing a selection.
     private fun rebuild(
         ctx: Context,
@@ -220,11 +234,12 @@ object WallpaperPanel {
         panel.removeAllViews()
         build(ctx, panel, settings, onLive, onPick, onDone)
     }
-    // Creates a gradient scene/mode card with focus preview and click-to-commit support.
+
+    // Creates a gradient scene/mode card with colorful VectorGlyphDesign badge, focus preview, and click-to-commit support.
     private fun makeVisualCard(
         ctx: Context,
         settings: AppSettings,
-        icon: String,
+        glyphKey: String,
         title: String,
         sub: String,
         gradColors: IntArray,
@@ -235,8 +250,8 @@ object WallpaperPanel {
     ) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val padH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.009f, minDp = 8, maxDp = 14, horizontal = true)
-        val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 5, maxDp = 10, horizontal = false)
+        val padH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.009f, minDp = 8, maxDp = 12, horizontal = true)
+        val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 5, maxDp = 9, horizontal = false)
         setPadding(padH, padV, padH, padV)
         isFocusable = true
         isClickable = true
@@ -247,11 +262,30 @@ object WallpaperPanel {
             v.background = cardBg(ctx, f, selected, gradColors, settings.accentColor)
         }
         setOnClickListener { onClick() }
-        addView(TextView(ctx).apply {
-            text = icon
-            textSize = 14.5f
-            setPadding(0, 0, padH / 2, 0)
+
+        val badgeSize = LayoutMetrics.dynamicSpace(ctx, ratio = 0.025f, minDp = 24, maxDp = 30, horizontal = true)
+        val glyphSize = (badgeSize * 0.56f).toInt().coerceAtLeast(LayoutMetrics.dp(ctx, 13))
+        val badgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(glyphKey, settings.accentColor)
+        val iconBadge = FrameLayout(ctx).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(
+                    LayoutMetrics.withAlpha(badgeStyle.primary, 68),
+                    LayoutMetrics.withAlpha(badgeStyle.secondary, 44)
+                )
+            ).apply {
+                cornerRadius = LayoutMetrics.dpF(ctx, 9f)
+                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(badgeStyle.primary, 135))
+            }
+            addView(
+                VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary),
+                FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
+            )
+        }
+        addView(iconBadge, LinearLayout.LayoutParams(badgeSize, badgeSize).apply {
+            rightMargin = LayoutMetrics.dp(ctx, 8)
         })
+
         val mid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         mid.addView(TextView(ctx).apply {
             text = title
@@ -263,7 +297,7 @@ object WallpaperPanel {
         mid.addView(TextView(ctx).apply {
             text = sub
             textSize = 7.8f
-            setTextColor(Color.argb(210, 235, 245, 255))
+            setTextColor(Color.argb(215, 235, 245, 255))
             isSingleLine = true
         })
         addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
@@ -274,6 +308,7 @@ object WallpaperPanel {
             setTextColor(Color.WHITE)
         })
     }
+
     // Adds a horizontal row of proportional adjustment pills (Fit/Fill, Zoom, Pan).
     private fun addPillRow(
         ctx: Context,
@@ -291,20 +326,23 @@ object WallpaperPanel {
             clipChildren = false
             clipToPadding = false
         }
+        val normalText = Themes.getPrimaryTextColor(settings.tileColor)
+        val activeText = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
         labels.forEachIndexed { i, txt ->
             val sel = selectedFlags.getOrElse(i) { false }
             val pill = TextView(ctx).apply {
                 text = txt
                 textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
+                setTextColor(if (sel) activeText else normalText)
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true
-                background = pillBg(ctx, false, sel, settings.accentColor)
+                background = pillBg(ctx, false, sel, settings.accentColor, settings.tileColor)
                 setOnFocusChangeListener { v, f ->
                     AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 3f)
-                    v.background = pillBg(ctx, f, sel, settings.accentColor)
+                    v.background = pillBg(ctx, f, sel, settings.accentColor, settings.tileColor)
+                    setTextColor(if (f || sel) activeText else normalText)
                 }
                 setOnClickListener { onClick(i) }
             }
@@ -314,6 +352,7 @@ object WallpaperPanel {
         }
         panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
     }
+
     private fun cardBg(ctx: Context, focused: Boolean, selected: Boolean, colors: IntArray, accent: Int) = GradientDrawable(
         GradientDrawable.Orientation.TL_BR, colors
     ).apply {
@@ -323,19 +362,11 @@ object WallpaperPanel {
             when {
                 focused -> Color.WHITE
                 selected -> accent
-                else -> Color.argb(85, 255, 255, 255)
+                else -> Color.argb(95, 255, 255, 255)
             }
         )
     }
-    private fun pillBg(ctx: Context, focused: Boolean, selected: Boolean, accent: Int) = GradientDrawable().apply {
-        setColor(
-            when {
-                focused -> Color.argb(120, 255, 255, 255)
-                selected -> LayoutMetrics.withAlpha(accent, 130)
-                else -> Color.argb(45, 255, 255, 255)
-            }
-        )
-        cornerRadius = LayoutMetrics.dpF(ctx, 12f)
-        setStroke(LayoutMetrics.dp(ctx, if (focused || selected) 2 else 1), if (focused) Color.WHITE else accent)
-    }
+
+    private fun pillBg(ctx: Context, focused: Boolean, selected: Boolean, accent: Int, themeKey: String) =
+        PanelSurfaceKit.glassCardBg(ctx, accent, focused || selected, themeKey)
 }
