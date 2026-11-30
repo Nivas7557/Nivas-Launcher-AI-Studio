@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Important instructions:
+     - Natural 3D embedded teal gradient backdrop with volumetric glow and shining 4-point stars. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep abyssal to luminous teal diagonal backdrop -->
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="8"
+                android:startY="6"
+                android:endX="100"
+                android:endY="102">
+                <item android:color="#041E2B" android:offset="0.0" />
+                <item android:color="#094D5C" android:offset="0.38" />
+                <item android:color="#118A84" android:offset="0.72" />
+                <item android:color="#062C3C" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Volumetric center turquoise aura -->
+    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="48"
+                android:gradientRadius="56">
+                <item android:color="#783DF5D8" android:offset="0.0" />
+                <item android:color="#3018B2B6" android:offset="0.52" />
+                <item android:color="#00041E2B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft organic aurora glass wave across upper field -->
+    <path android:pathData="M0,0 L108,0 L108,42 C78,60 32,26 0,52 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="16"
+                android:startY="0"
+                android:endX="92"
+                android:endY="52">
+                <item android:color="#2E88FFEE" android:offset="0.0" />
+                <item android:color="#1040D8CE" android:offset="0.6" />
+                <item android:color="#00105060" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Embedded 3D dark depth grounding wash at bottom -->
+    <path android:pathData="M0,74 C36,90 72,90 108,74 L108,108 L0,108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="74"
+                android:endX="54"
+                android:endY="108">
+                <item android:color="#00020E16" android:offset="0.0" />
+                <item android:color="#7A020E16" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Shining star halos -->
+    <path android:pathData="M26,20 A8,8 0 1,1 25.9,20 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="26" android:centerY="28" android:gradientRadius="8">
+                <item android:color="#66B8FFF5" android:offset="0.0" />
+                <item android:color="#00B8FFF5" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M81,16 A9,9 0 1,1 80.9,16 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="81" android:centerY="25" android:gradientRadius="9">
+                <item android:color="#78FFF4C2" android:offset="0.0" />
+                <item android:color="#00FFF4C2" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M84,52 A7,7 0 1,1 83.9,52 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="84" android:centerY="59" android:gradientRadius="7">
+                <item android:color="#5590FFF0" android:offset="0.0" />
+                <item android:color="#0090FFF0" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp shining 4-point stars & stardust -->
+    <path
+        android:fillColor="#E8FFFFFF"
+        android:pathData="M26,22.5 Q26,28 31.5,28 Q26,28 26,33.5 Q26,28 20.5,28 Q26,28 26,22.5 Z" />
+    <path
+        android:fillColor="#FFFFF5D4"
+        android:pathData="M81,19 Q81,25 87,25 Q81,25 81,31 Q81,25 75,25 Q81,25 81,19 Z" />
+    <path
+        android:fillColor="#D9C2FFF6"
+        android:pathData="M84,54.5 Q84,59 88.5,59 Q84,59 84,63.5 Q84,59 79.5,59 Q84,59 84,54.5 Z" />
+    <path
+        android:fillColor="#D9FFFFFF"
+        android:pathData="M22,60 Q22,64 26,64 Q22,64 22,68 Q22,64 18,64 Q22,64 22,60 Z" />
+    <path
+        android:fillColor="#CCFFF4C4"
+        android:pathData="M31,79 Q31,82 34,82 Q31,82 31,85 Q31,82 28,82 Q31,82 31,79 Z" />
+    <path
+        android:fillColor="#CCB8FFF4"
+        android:pathData="M78,76 Q78,79 81,79 Q78,79 78,82 Q78,79 75,79 Q78,79 78,76 Z" />
+
+    <!-- Micro sparkle dots -->
+    <path android:fillColor="#B8FFFFFF" android:pathData="M39,20.5 A1.1,1.1 0 1,1 38.9,20.5 Z" />
+    <path android:fillColor="#B89EFFF0" android:pathData="M67,19.5 A1.0,1.0 0 1,1 66.9,19.5 Z" />
+    <path android:fillColor="#99FFFFFF" android:pathData="M19,43.5 A0.9,0.9 0 1,1 18.9,43.5 Z" />
+    <path android:fillColor="#B8FFF3C2" android:pathData="M88.5,41 A1.0,1.0 0 1,1 88.4,41 Z" />
+</vector>

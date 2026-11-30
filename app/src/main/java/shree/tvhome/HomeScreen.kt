@@ -53,15 +53,14 @@ class HomeScreen(
         orientation = VERTICAL
         clipChildren = false
         clipToPadding = false
+        val screenH = context.resources.displayMetrics.heightPixels
         val hPad = LayoutMetrics.screenHorizontalPadding(context)
         val topBarHeight = LayoutMetrics.dynamicSpace(context, ratio = Themes.HEADER_BAR_HEIGHT_RATIO, minDp = Themes.HEADER_BAR_MIN_DP, maxDp = Themes.HEADER_BAR_MAX_DP, horizontal = false)
-        val topAvatarPad = (topBarHeight * Themes.AVATAR_TOP_CLEARANCE_RATIO).toInt()
-        val bottomAvatarGap = (topBarHeight * Themes.AVATAR_BOTTOM_GAP_RATIO).toInt()
+        val verticalEdgeGap = maxOf(LayoutMetrics.dp(context, 18), (screenH * 0.05f).toInt())
         val bandGap = LayoutMetrics.dynamicSpace(context, ratio = Themes.SHELF_BAND_GAP_RATIO, minDp = 8, maxDp = 16, horizontal = false)
-        val bottomScreenPad = LayoutMetrics.dynamicSpace(context, ratio = 0.020f, minDp = 10, maxDp = 22, horizontal = false)
-        setPadding(hPad, topAvatarPad, hPad, bottomScreenPad)
+        setPadding(hPad, verticalEdgeGap, hPad, verticalEdgeGap)
         topBar = TopHeaderBar(context, settings, callbacks)
-        addView(topBar, LayoutParams(-1, topBarHeight).apply { bottomMargin = bottomAvatarGap })
+        addView(topBar, LayoutParams(-1, -2).apply { bottomMargin = bandGap })
 
         contentArea = FrameLayout(context).apply {
             clipChildren = false

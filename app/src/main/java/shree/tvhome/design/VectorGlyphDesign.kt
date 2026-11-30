@@ -95,75 +95,124 @@ class VectorGlyphDesign(
         ensureShaders(w, h)
         val cx = w / 2f
         val cy = h / 2f
-        val r = minOf(w, h) * 0.35f
-        val strokeW = maxOf(2f, minOf(w, h) * 0.088f)
+        val r = minOf(w, h) * 0.37f
+        val strokeW = maxOf(2.1f, minOf(w, h) * 0.082f)
         strokePaint.strokeWidth = strokeW
         accentStrokePaint.strokeWidth = strokeW
 
         when (iconType) {
             "mic" -> {
-                rect.set(cx - r * 0.34f, cy - r * 0.85f, cx + r * 0.34f, cy + r * 0.15f)
-                canvas.drawRoundRect(rect, r * 0.34f, r * 0.34f, strokePaint)
-                rect.set(cx - r * 0.68f, cy - r * 0.45f, cx + r * 0.68f, cy + r * 0.52f)
+                rect.set(cx - r * 0.32f, cy - r * 0.86f, cx + r * 0.32f, cy + r * 0.14f)
+                canvas.drawRoundRect(rect, r * 0.32f, r * 0.32f, strokePaint)
+                rect.set(cx - r * 0.66f, cy - r * 0.42f, cx + r * 0.66f, cy + r * 0.50f)
                 canvas.drawArc(rect, 0f, 180f, false, accentStrokePaint)
-                canvas.drawLine(cx, cy + r * 0.52f, cx, cy + r * 0.90f, strokePaint)
-                canvas.drawLine(cx - r * 0.38f, cy + r * 0.90f, cx + r * 0.38f, cy + r * 0.90f, accentStrokePaint)
+                canvas.drawLine(cx, cy + r * 0.50f, cx, cy + r * 0.88f, strokePaint)
+                canvas.drawLine(cx - r * 0.36f, cy + r * 0.88f, cx + r * 0.36f, cy + r * 0.88f, accentStrokePaint)
             }
             "wifi" -> {
-                canvas.drawCircle(cx, cy + r * 0.62f, strokeW * 0.78f, accentFillPaint)
+                canvas.drawCircle(cx, cy + r * 0.64f, strokeW * 0.78f, accentFillPaint)
                 for (i in 1..3) {
-                    val rad = r * (0.38f * i)
-                    rect.set(cx - rad, cy + r * 0.62f - rad, cx + rad, cy + r * 0.62f + rad)
-                    canvas.drawArc(rect, 225f, 90f, false, if (i == 2) accentStrokePaint else strokePaint)
+                    val rad = r * (0.39f * i)
+                    rect.set(cx - rad, cy + r * 0.64f - rad, cx + rad, cy + r * 0.64f + rad)
+                    canvas.drawArc(rect, 224f, 92f, false, if (i == 2) accentStrokePaint else strokePaint)
                 }
             }
             "bell" -> {
                 path.reset()
-                path.moveTo(cx - r * 0.68f, cy + r * 0.42f)
-                path.lineTo(cx + r * 0.68f, cy + r * 0.42f)
-                path.cubicTo(cx + r * 0.48f, cy + r * 0.18f, cx + r * 0.52f, cy - r * 0.68f, cx, cy - r * 0.75f)
-                path.cubicTo(cx - r * 0.52f, cy - r * 0.68f, cx - r * 0.48f, cy + r * 0.18f, cx - r * 0.68f, cy + r * 0.42f)
+                path.moveTo(cx - r * 0.66f, cy + r * 0.40f)
+                path.lineTo(cx + r * 0.66f, cy + r * 0.40f)
+                path.cubicTo(cx + r * 0.46f, cy + r * 0.16f, cx + r * 0.50f, cy - r * 0.66f, cx, cy - r * 0.74f)
+                path.cubicTo(cx - r * 0.50f, cy - r * 0.66f, cx - r * 0.46f, cy + r * 0.16f, cx - r * 0.66f, cy + r * 0.40f)
                 canvas.drawPath(path, strokePaint)
-                rect.set(cx - r * 0.22f, cy + r * 0.48f, cx + r * 0.22f, cy + r * 0.82f)
+                canvas.drawCircle(cx, cy - r * 0.84f, strokeW * 0.45f, accentFillPaint)
+                rect.set(cx - r * 0.22f, cy + r * 0.46f, cx + r * 0.22f, cy + r * 0.80f)
                 canvas.drawArc(rect, 0f, 180f, false, accentStrokePaint)
             }
             "sparkle" -> {
                 path.reset()
-                path.moveTo(cx, cy - r * 0.96f)
-                path.quadTo(cx, cy, cx + r * 0.96f, cy)
-                path.quadTo(cx, cy, cx, cy + r * 0.96f)
-                path.quadTo(cx, cy, cx - r * 0.96f, cy)
-                path.quadTo(cx, cy, cx, cy - r * 0.96f)
+                path.moveTo(cx - r * 0.10f, cy - r * 0.94f)
+                path.quadTo(cx - r * 0.10f, cy - r * 0.08f, cx + r * 0.78f, cy - r * 0.08f)
+                path.quadTo(cx - r * 0.10f, cy - r * 0.08f, cx - r * 0.10f, cy + r * 0.80f)
+                path.quadTo(cx - r * 0.10f, cy - r * 0.08f, cx - r * 0.96f, cy - r * 0.08f)
+                path.quadTo(cx - r * 0.10f, cy - r * 0.08f, cx - r * 0.10f, cy - r * 0.94f)
                 path.close()
                 canvas.drawPath(path, fillPaint)
-                canvas.drawCircle(cx + r * 0.65f, cy - r * 0.65f, r * 0.16f, accentFillPaint)
+                // Secondary twinkle star top-right.
+                val sx = cx + r * 0.64f
+                val sy = cy - r * 0.60f
+                val sr = r * 0.30f
+                path.reset()
+                path.moveTo(sx, sy - sr)
+                path.quadTo(sx, sy, sx + sr, sy)
+                path.quadTo(sx, sy, sx, sy + sr)
+                path.quadTo(sx, sy, sx - sr, sy)
+                path.quadTo(sx, sy, sx, sy - sr)
+                path.close()
+                canvas.drawPath(path, accentFillPaint)
+                canvas.drawCircle(cx + r * 0.60f, cy + r * 0.58f, r * 0.12f, accentFillPaint)
             }
             "gear" -> {
-                canvas.drawCircle(cx, cy, r * 0.40f, accentStrokePaint)
+                canvas.drawCircle(cx, cy, r * 0.38f, accentStrokePaint)
                 for (i in 0 until 8) {
                     val ang = Math.toRadians(i * 45.0)
-                    val x1 = (cx + cos(ang) * r * 0.62f).toFloat()
-                    val y1 = (cy + sin(ang) * r * 0.62f).toFloat()
-                    val x2 = (cx + cos(ang) * r * 0.92f).toFloat()
-                    val y2 = (cy + sin(ang) * r * 0.92f).toFloat()
+                    val x1 = (cx + cos(ang) * r * 0.60f).toFloat()
+                    val y1 = (cy + sin(ang) * r * 0.60f).toFloat()
+                    val x2 = (cx + cos(ang) * r * 0.90f).toFloat()
+                    val y2 = (cy + sin(ang) * r * 0.90f).toFloat()
                     canvas.drawLine(x1, y1, x2, y2, strokePaint)
                 }
             }
             "power" -> {
-                rect.set(cx - r * 0.72f, cy - r * 0.72f, cx + r * 0.72f, cy + r * 0.72f)
-                canvas.drawArc(rect, -55f, 290f, false, strokePaint)
-                canvas.drawLine(cx, cy - r * 0.92f, cx, cy - r * 0.12f, accentStrokePaint)
+                rect.set(cx - r * 0.72f, cy - r * 0.68f, cx + r * 0.72f, cy + r * 0.76f)
+                canvas.drawArc(rect, -52f, 284f, false, strokePaint)
+                canvas.drawLine(cx, cy - r * 0.90f, cx, cy - r * 0.10f, accentStrokePaint)
             }
             "bolt" -> {
                 path.reset()
-                path.moveTo(cx + r * 0.12f, cy - r * 0.92f)
-                path.lineTo(cx - r * 0.55f, cy + r * 0.08f)
-                path.lineTo(cx + r * 0.05f, cy + r * 0.08f)
-                path.lineTo(cx - r * 0.15f, cy + r * 0.92f)
-                path.lineTo(cx + r * 0.55f, cy - r * 0.08f)
-                path.lineTo(cx - r * 0.05f, cy - r * 0.08f)
+                path.moveTo(cx + r * 0.14f, cy - r * 0.92f)
+                path.lineTo(cx - r * 0.54f, cy + r * 0.06f)
+                path.lineTo(cx + r * 0.04f, cy + r * 0.06f)
+                path.lineTo(cx - r * 0.16f, cy + r * 0.92f)
+                path.lineTo(cx + r * 0.56f, cy - r * 0.06f)
+                path.lineTo(cx - r * 0.04f, cy - r * 0.06f)
                 path.close()
                 canvas.drawPath(path, fillPaint)
+            }
+            "palette" -> {
+                // Sculpted overlapping glass theme cards + vibrant swatch dots.
+                rect.set(cx - r * 0.78f, cy - r * 0.68f, cx + r * 0.40f, cy + r * 0.54f)
+                canvas.drawRoundRect(rect, r * 0.24f, r * 0.24f, strokePaint)
+                rect.set(cx - r * 0.26f, cy - r * 0.24f, cx + r * 0.82f, cy + r * 0.74f)
+                canvas.drawRoundRect(rect, r * 0.24f, r * 0.24f, accentStrokePaint)
+                canvas.drawCircle(cx + r * 0.12f, cy + r * 0.22f, r * 0.16f, fillPaint)
+                canvas.drawCircle(cx + r * 0.48f, cy + r * 0.22f, r * 0.14f, accentFillPaint)
+            }
+            "shapes" -> {
+                // Rounded TV card frame + crisp foreground circle badge.
+                rect.set(cx - r * 0.80f, cy - r * 0.64f, cx + r * 0.44f, cy + r * 0.44f)
+                canvas.drawRoundRect(rect, r * 0.22f, r * 0.22f, strokePaint)
+                canvas.drawCircle(cx + r * 0.44f, cy + r * 0.34f, r * 0.42f, accentFillPaint)
+            }
+            "tag" -> {
+                // Sleek floating name-pill tag badge.
+                path.reset()
+                path.moveTo(cx - r * 0.76f, cy - r * 0.50f)
+                path.lineTo(cx - r * 0.06f, cy - r * 0.50f)
+                path.lineTo(cx + r * 0.78f, cy + r * 0.32f)
+                path.lineTo(cx + r * 0.24f, cy + r * 0.84f)
+                path.lineTo(cx - r * 0.58f, cy + r * 0.02f)
+                path.lineTo(cx - r * 0.76f, cy - r * 0.50f)
+                path.close()
+                canvas.drawPath(path, strokePaint)
+                canvas.drawCircle(cx - r * 0.34f, cy - r * 0.14f, r * 0.16f, accentFillPaint)
+            }
+            "panel" -> {
+                // Widescreen stage frame with highlighted right-side drawer bar.
+                rect.set(cx - r * 0.86f, cy - r * 0.62f, cx + r * 0.86f, cy + r * 0.62f)
+                canvas.drawRoundRect(rect, r * 0.20f, r * 0.20f, strokePaint)
+                canvas.drawLine(cx + r * 0.22f, cy - r * 0.58f, cx + r * 0.22f, cy + r * 0.58f, strokePaint)
+                rect.set(cx + r * 0.34f, cy - r * 0.44f, cx + r * 0.70f, cy + r * 0.44f)
+                canvas.drawRoundRect(rect, r * 0.10f, r * 0.10f, accentFillPaint)
             }
             else -> drawExtraIcons(canvas, cx, cy, r, strokeW)
         }
@@ -173,43 +222,45 @@ class VectorGlyphDesign(
     private fun drawExtraIcons(canvas: Canvas, cx: Float, cy: Float, r: Float, strokeW: Float) {
         when (iconType) {
             "user" -> {
-                canvas.drawCircle(cx, cy - r * 0.34f, r * 0.36f, strokePaint)
-                rect.set(cx - r * 0.68f, cy + r * 0.22f, cx + r * 0.68f, cy + r * 1.15f)
+                canvas.drawCircle(cx, cy - r * 0.34f, r * 0.35f, strokePaint)
+                rect.set(cx - r * 0.68f, cy + r * 0.20f, cx + r * 0.68f, cy + r * 1.10f)
                 canvas.drawArc(rect, 180f, 180f, false, accentStrokePaint)
             }
             "grid", "apps" -> {
-                val gap = r * 0.16f
-                val box = r * 0.44f
-                canvas.drawRoundRect(cx - box - gap, cy - box - gap, cx - gap, cy - gap, 4f, 4f, strokePaint)
-                canvas.drawRoundRect(cx + gap, cy - box - gap, cx + box + gap, cy - gap, 4f, 4f, accentStrokePaint)
-                canvas.drawRoundRect(cx - box - gap, cy + gap, cx - gap, cy + box + gap, 4f, 4f, accentStrokePaint)
-                canvas.drawRoundRect(cx + gap, cy + gap, cx + box + gap, cy + box + gap, 4f, 4f, strokePaint)
+                val gap = r * 0.14f
+                val box = r * 0.46f
+                val cr = r * 0.14f
+                canvas.drawRoundRect(cx - box - gap, cy - box - gap, cx - gap, cy - gap, cr, cr, strokePaint)
+                canvas.drawRoundRect(cx + gap, cy - box - gap, cx + box + gap, cy - gap, cr, cr, accentFillPaint)
+                canvas.drawRoundRect(cx - box - gap, cy + gap, cx - gap, cy + box + gap, cr, cr, accentStrokePaint)
+                canvas.drawRoundRect(cx + gap, cy + gap, cx + box + gap, cy + box + gap, cr, cr, strokePaint)
             }
             "heart" -> {
                 path.reset()
                 path.moveTo(cx, cy + r * 0.78f)
-                path.cubicTo(cx - r * 1.1f, cy + r * 0.1f, cx - r * 0.85f, cy - r * 0.85f, cx, cy - r * 0.32f)
-                path.cubicTo(cx + r * 0.85f, cy - r * 0.85f, cx + r * 1.1f, cy + r * 0.1f, cx, cy + r * 0.78f)
+                path.cubicTo(cx - r * 1.08f, cy + r * 0.12f, cx - r * 0.84f, cy - r * 0.82f, cx, cy - r * 0.30f)
+                path.cubicTo(cx + r * 0.84f, cy - r * 0.82f, cx + r * 1.08f, cy + r * 0.12f, cx, cy + r * 0.78f)
                 canvas.drawPath(path, fillPaint)
             }
             "image" -> {
-                rect.set(cx - r * 0.84f, cy - r * 0.66f, cx + r * 0.84f, cy + r * 0.66f)
-                canvas.drawRoundRect(rect, 6f, 6f, strokePaint)
-                canvas.drawCircle(cx - r * 0.35f, cy - r * 0.22f, r * 0.16f, accentFillPaint)
+                rect.set(cx - r * 0.84f, cy - r * 0.64f, cx + r * 0.84f, cy + r * 0.64f)
+                canvas.drawRoundRect(rect, r * 0.20f, r * 0.20f, strokePaint)
+                canvas.drawCircle(cx - r * 0.34f, cy - r * 0.22f, r * 0.16f, accentFillPaint)
                 path.reset()
-                path.moveTo(cx - r * 0.65f, cy + r * 0.55f)
-                path.lineTo(cx - r * 0.12f, cy + r * 0.05f)
-                path.lineTo(cx + r * 0.22f, cy + r * 0.35f)
-                path.lineTo(cx + r * 0.45f, cy + r * 0.12f)
-                path.lineTo(cx + r * 0.72f, cy + r * 0.55f)
+                path.moveTo(cx - r * 0.62f, cy + r * 0.52f)
+                path.lineTo(cx - r * 0.14f, cy + r * 0.04f)
+                path.lineTo(cx + r * 0.18f, cy + r * 0.32f)
+                path.lineTo(cx + r * 0.44f, cy + r * 0.08f)
+                path.lineTo(cx + r * 0.68f, cy + r * 0.52f)
                 canvas.drawPath(path, accentStrokePaint)
             }
             "moon" -> {
                 path.reset()
-                path.moveTo(cx + r * 0.28f, cy - r * 0.80f)
-                path.cubicTo(cx - r * 0.68f, cy - r * 0.65f, cx - r * 0.68f, cy + r * 0.65f, cx + r * 0.28f, cy + r * 0.80f)
-                path.cubicTo(cx - r * 0.18f, cy + r * 0.45f, cx - r * 0.18f, cy - r * 0.45f, cx + r * 0.28f, cy - r * 0.80f)
+                path.moveTo(cx + r * 0.24f, cy - r * 0.78f)
+                path.cubicTo(cx - r * 0.70f, cy - r * 0.62f, cx - r * 0.70f, cy + r * 0.62f, cx + r * 0.24f, cy + r * 0.78f)
+                path.cubicTo(cx - r * 0.20f, cy + r * 0.44f, cx - r * 0.20f, cy - r * 0.44f, cx + r * 0.24f, cy - r * 0.78f)
                 canvas.drawPath(path, fillPaint)
+                canvas.drawCircle(cx + r * 0.54f, cy - r * 0.34f, r * 0.14f, accentFillPaint)
             }
             "sun" -> {
                 canvas.drawCircle(cx, cy, r * 0.42f, fillPaint)
@@ -218,90 +269,91 @@ class VectorGlyphDesign(
                     canvas.drawLine(
                         (cx + cos(ang) * r * 0.64f).toFloat(),
                         (cy + sin(ang) * r * 0.64f).toFloat(),
-                        (cx + cos(ang) * r * 0.92f).toFloat(),
-                        (cy + sin(ang) * r * 0.92f).toFloat(),
+                        (cx + cos(ang) * r * 0.90f).toFloat(),
+                        (cy + sin(ang) * r * 0.90f).toFloat(),
                         accentStrokePaint
                     )
                 }
             }
             "speaker" -> {
                 path.reset()
-                path.moveTo(cx - r * 0.75f, cy - r * 0.28f)
-                path.lineTo(cx - r * 0.35f, cy - r * 0.28f)
-                path.lineTo(cx + r * 0.08f, cy - r * 0.66f)
-                path.lineTo(cx + r * 0.08f, cy + r * 0.66f)
-                path.lineTo(cx - r * 0.35f, cy + r * 0.28f)
-                path.lineTo(cx - r * 0.75f, cy + r * 0.28f)
+                path.moveTo(cx - r * 0.74f, cy - r * 0.26f)
+                path.lineTo(cx - r * 0.34f, cy - r * 0.26f)
+                path.lineTo(cx + r * 0.08f, cy - r * 0.64f)
+                path.lineTo(cx + r * 0.08f, cy + r * 0.64f)
+                path.lineTo(cx - r * 0.34f, cy + r * 0.26f)
+                path.lineTo(cx - r * 0.74f, cy + r * 0.26f)
                 path.close()
                 canvas.drawPath(path, fillPaint)
-                rect.set(cx - r * 0.1f, cy - r * 0.42f, cx + r * 0.52f, cy + r * 0.42f)
+                rect.set(cx - r * 0.08f, cy - r * 0.40f, cx + r * 0.52f, cy + r * 0.40f)
                 canvas.drawArc(rect, -50f, 100f, false, accentStrokePaint)
-                rect.set(cx - r * 0.1f, cy - r * 0.72f, cx + r * 0.82f, cy + r * 0.72f)
+                rect.set(cx - r * 0.08f, cy - r * 0.70f, cx + r * 0.80f, cy + r * 0.70f)
                 canvas.drawArc(rect, -50f, 100f, false, accentStrokePaint)
             }
             "clock" -> {
                 canvas.drawCircle(cx, cy, r * 0.80f, strokePaint)
-                canvas.drawLine(cx, cy, cx, cy - r * 0.45f, accentStrokePaint)
+                canvas.drawLine(cx, cy, cx, cy - r * 0.44f, accentStrokePaint)
                 canvas.drawLine(cx, cy, cx + r * 0.38f, cy + r * 0.16f, strokePaint)
+                canvas.drawCircle(cx, cy, strokeW * 0.52f, accentFillPaint)
             }
             "eye" -> {
                 path.reset()
-                path.moveTo(cx - r * 0.92f, cy)
-                path.quadTo(cx, cy - r * 0.78f, cx + r * 0.92f, cy)
-                path.quadTo(cx, cy + r * 0.78f, cx - r * 0.92f, cy)
+                path.moveTo(cx - r * 0.90f, cy)
+                path.quadTo(cx, cy - r * 0.74f, cx + r * 0.90f, cy)
+                path.quadTo(cx, cy + r * 0.74f, cx - r * 0.90f, cy)
                 canvas.drawPath(path, strokePaint)
                 canvas.drawCircle(cx, cy, r * 0.28f, accentFillPaint)
             }
             "tv" -> {
-                rect.set(cx - r * 0.86f, cy - r * 0.64f, cx + r * 0.86f, cy + r * 0.42f)
+                rect.set(cx - r * 0.86f, cy - r * 0.62f, cx + r * 0.86f, cy + r * 0.42f)
                 canvas.drawRoundRect(rect, r * 0.18f, r * 0.18f, strokePaint)
                 canvas.drawLine(cx - r * 0.40f, cy + r * 0.76f, cx + r * 0.40f, cy + r * 0.76f, accentStrokePaint)
                 canvas.drawLine(cx, cy + r * 0.42f, cx, cy + r * 0.76f, accentStrokePaint)
             }
             "bluetooth" -> {
                 path.reset()
-                path.moveTo(cx - r * 0.05f, cy - r * 0.85f)
-                path.lineTo(cx - r * 0.05f, cy + r * 0.85f)
-                path.lineTo(cx + r * 0.52f, cy + r * 0.38f)
-                path.lineTo(cx - r * 0.52f, cy - r * 0.38f)
-                path.moveTo(cx - r * 0.05f, cy - r * 0.85f)
-                path.lineTo(cx + r * 0.52f, cy - r * 0.38f)
-                path.lineTo(cx - r * 0.52f, cy + r * 0.38f)
+                path.moveTo(cx - r * 0.05f, cy - r * 0.84f)
+                path.lineTo(cx - r * 0.05f, cy + r * 0.84f)
+                path.lineTo(cx + r * 0.50f, cy + r * 0.36f)
+                path.lineTo(cx - r * 0.50f, cy - r * 0.36f)
+                path.moveTo(cx - r * 0.05f, cy - r * 0.84f)
+                path.lineTo(cx + r * 0.50f, cy - r * 0.36f)
+                path.lineTo(cx - r * 0.50f, cy + r * 0.36f)
                 canvas.drawPath(path, strokePaint)
             }
             "storage" -> {
-                rect.set(cx - r * 0.72f, cy - r * 0.66f, cx + r * 0.72f, cy + r * 0.66f)
+                rect.set(cx - r * 0.72f, cy - r * 0.64f, cx + r * 0.72f, cy + r * 0.64f)
                 canvas.drawRoundRect(rect, r * 0.20f, r * 0.20f, strokePaint)
-                canvas.drawLine(cx - r * 0.45f, cy - r * 0.10f, cx + r * 0.45f, cy - r * 0.10f, accentStrokePaint)
-                canvas.drawCircle(cx + r * 0.35f, cy + r * 0.32f, strokeW * 0.55f, accentFillPaint)
+                canvas.drawLine(cx - r * 0.44f, cy - r * 0.08f, cx + r * 0.44f, cy - r * 0.08f, accentStrokePaint)
+                canvas.drawCircle(cx + r * 0.34f, cy + r * 0.32f, strokeW * 0.55f, accentFillPaint)
             }
             "pin" -> {
                 path.reset()
-                path.moveTo(cx, cy + r * 0.90f)
-                path.cubicTo(cx - r * 0.65f, cy + r * 0.25f, cx - r * 0.72f, cy - r * 0.78f, cx, cy - r * 0.78f)
-                path.cubicTo(cx + r * 0.72f, cy - r * 0.78f, cx + r * 0.65f, cy + r * 0.25f, cx, cy + r * 0.90f)
+                path.moveTo(cx, cy + r * 0.88f)
+                path.cubicTo(cx - r * 0.64f, cy + r * 0.24f, cx - r * 0.70f, cy - r * 0.76f, cx, cy - r * 0.76f)
+                path.cubicTo(cx + r * 0.70f, cy - r * 0.76f, cx + r * 0.64f, cy + r * 0.24f, cx, cy + r * 0.88f)
                 canvas.drawPath(path, strokePaint)
                 canvas.drawCircle(cx, cy - r * 0.20f, r * 0.24f, accentFillPaint)
             }
             "refresh" -> {
-                rect.set(cx - r * 0.72f, cy - r * 0.72f, cx + r * 0.72f, cy + r * 0.72f)
+                rect.set(cx - r * 0.70f, cy - r * 0.70f, cx + r * 0.70f, cy + r * 0.70f)
                 canvas.drawArc(rect, -35f, 280f, false, strokePaint)
                 path.reset()
-                path.moveTo(cx + r * 0.38f, cy - r * 0.75f)
-                path.lineTo(cx + r * 0.85f, cy - r * 0.55f)
-                path.lineTo(cx + r * 0.52f, cy - r * 0.20f)
+                path.moveTo(cx + r * 0.36f, cy - r * 0.74f)
+                path.lineTo(cx + r * 0.84f, cy - r * 0.54f)
+                path.lineTo(cx + r * 0.50f, cy - r * 0.20f)
                 canvas.drawPath(path, accentStrokePaint)
             }
             "back" -> {
                 path.reset()
-                path.moveTo(cx + r * 0.35f, cy - r * 0.62f)
-                path.lineTo(cx - r * 0.35f, cy)
-                path.lineTo(cx + r * 0.35f, cy + r * 0.62f)
+                path.moveTo(cx + r * 0.34f, cy - r * 0.60f)
+                path.lineTo(cx - r * 0.34f, cy)
+                path.lineTo(cx + r * 0.34f, cy + r * 0.60f)
                 canvas.drawPath(path, strokePaint)
             }
             else -> {
-                rect.set(cx - r * 0.72f, cy - r * 0.72f, cx + r * 0.72f, cy + r * 0.72f)
-                canvas.drawRoundRect(rect, r * 0.35f, r * 0.35f, strokePaint)
+                rect.set(cx - r * 0.70f, cy - r * 0.70f, cx + r * 0.70f, cy + r * 0.70f)
+                canvas.drawRoundRect(rect, r * 0.34f, r * 0.34f, strokePaint)
             }
         }
     }

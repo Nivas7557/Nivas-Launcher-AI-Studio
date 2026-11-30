@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Important instructions:
+     - True 16:9 Android TV banner matching the natural 3D embedded teal starry Home + S icon with zero stretching. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <!-- Widescreen deep teal gradient canvas -->
+    <path android:pathData="M0,0 L320,0 L320,180 L0,180 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="16"
+                android:startY="10"
+                android:endX="304"
+                android:endY="170">
+                <item android:color="#041E2B" android:offset="0.0" />
+                <item android:color="#084856" android:offset="0.38" />
+                <item android:color="#108882" android:offset="0.72" />
+                <item android:color="#062B3A" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Volumetric radial center spotlight -->
+    <path android:pathData="M0,0 L320,0 L320,180 L0,180 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="160"
+                android:centerY="88"
+                android:gradientRadius="140">
+                <item android:color="#723DF5D8" android:offset="0.0" />
+                <item android:color="#2E18B2B6" android:offset="0.54" />
+                <item android:color="#00041E2B" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Aurora top sheen -->
+    <path android:pathData="M0,0 L320,0 L320,76 C220,104 100,46 0,88 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="40"
+                android:startY="0"
+                android:endX="280"
+                android:endY="90">
+                <item android:color="#2B88FFEE" android:offset="0.0" />
+                <item android:color="#0E40D8CE" android:offset="0.6" />
+                <item android:color="#00105060" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Wide field shining stars -->
+    <path
+        android:fillColor="#E8FFFFFF"
+        android:pathData="M56,34 Q56,42 64,42 Q56,42 56,50 Q56,42 48,42 Q56,42 56,34 Z" />
+    <path
+        android:fillColor="#FFFFF4C8"
+        android:pathData="M262,32 Q262,41 271,41 Q262,41 262,50 Q262,41 253,41 Q262,41 262,32 Z" />
+    <path
+        android:fillColor="#D9C2FFF6"
+        android:pathData="M276,104 Q276,110 282,110 Q276,110 276,116 Q276,110 270,110 Q276,110 276,104 Z" />
+    <path
+        android:fillColor="#D9FFFFFF"
+        android:pathData="M42,112 Q42,118 48,118 Q42,118 42,124 Q42,118 36,118 Q42,118 42,112 Z" />
+    <path
+        android:fillColor="#CCFFF4C4"
+        android:pathData="M96,136 Q96,140 100,140 Q96,140 96,144 Q96,140 92,140 Q96,140 96,136 Z" />
+    <path
+        android:fillColor="#CCB8FFF4"
+        android:pathData="M234,132 Q234,136 238,136 Q234,136 234,140 Q234,136 230,136 Q234,136 234,132 Z" />
+    <path android:fillColor="#A6FFFFFF" android:pathData="M98,38 A1.6,1.6 0 1,1 97.9,38 Z" />
+    <path android:fillColor="#A69EFFF0" android:pathData="M222,36 A1.6,1.6 0 1,1 221.9,36 Z" />
+
+    <!-- Centered 3D Home + S emblem scaled 1.66x around (160, 90) -->
+    <group
+        android:translateX="70"
+        android:translateY="0"
+        android:scaleX="1.6667"
+        android:scaleY="1.6667">
+        <path
+            android:fillColor="#7002101A"
+            android:pathData="M54,25.6 L82.8,48.2 C83.8,49.0 83.4,50.6 82.0,50.6 L75.6,50.6 L75.6,78.2 C75.6,81.3 73.1,83.8 70.0,83.8 L38.0,83.8 C34.9,83.8 32.4,81.3 32.4,78.2 L32.4,50.6 L26.0,50.6 C24.6,50.6 24.2,49.0 25.2,48.2 Z" />
+        <path android:pathData="M52.3,24.2 C53.3,23.4 54.7,23.4 55.7,24.2 L82.4,45.2 C83.6,46.2 82.9,48.0 81.4,48.0 L75.2,48.0 L75.2,75.8 C75.2,78.9 72.7,81.4 69.6,81.4 L38.4,81.4 C35.3,81.4 32.8,78.9 32.8,75.8 L32.8,48.0 L26.6,48.0 C25.1,48.0 24.4,46.2 25.6,45.2 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="30" android:startY="24" android:endX="78" android:endY="81">
+                    <item android:color="#F4FFFFFF" android:offset="0.0" />
+                    <item android:color="#9FF7EB" android:offset="0.28" />
+                    <item android:color="#28C8BC" android:offset="0.68" />
+                    <item android:color="#0C727A" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M54,31.0 L70.2,44.2 L70.2,73.2 C70.2,74.8 68.9,76.0 67.3,76.0 L40.7,76.0 C39.1,76.0 37.8,74.8 37.8,73.2 L37.8,44.2 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="54" android:centerY="56" android:gradientRadius="30">
+                    <item android:color="#0C5663" android:offset="0.0" />
+                    <item android:color="#063342" android:offset="0.58" />
+                    <item android:color="#031A26" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M27.2,46.0 L52.3,24.8 C53.3,24.0 54.7,24.0 55.7,24.8 L80.8,46.0"
+            android:strokeWidth="1.35"
+            android:strokeColor="#E8FFFFFF"
+            android:strokeLineJoin="round"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#AA010B14"
+            android:pathData="M62.4,47.4 C62.2,44.0 58.6,42.2 54.0,42.2 C48.0,42.2 44.2,45.6 44.2,50.0 C44.2,54.8 48.2,56.8 52.8,58.6 C56.8,60.2 58.4,61.6 58.4,63.8 C58.4,65.8 56.6,67.2 54.0,67.2 C51.4,67.2 49.8,65.8 49.0,64.4 C48.3,63.2 46.7,63.0 45.6,64.0 C44.5,65.0 44.4,66.6 45.4,67.8 C47.3,70.2 50.4,72.2 54.2,72.2 C60.4,72.2 64.4,68.6 64.4,63.8 C64.4,58.8 60.4,56.8 55.8,55.0 C51.8,53.4 49.8,52.0 49.8,49.8 C49.8,47.8 51.6,46.6 54.0,46.6 C56.2,46.6 57.6,47.6 58.4,48.8 C59.1,49.8 60.6,50.0 61.7,49.2 C62.3,48.8 62.5,48.1 62.4,47.4 Z" />
+        <path
+            android:strokeWidth="0.7"
+            android:strokeColor="#EEFFFFFF"
+            android:pathData="M62.0,45.6 C61.8,42.2 58.4,40.4 54.0,40.4 C48.0,40.4 44.2,43.8 44.2,48.2 C44.2,53.0 48.2,55.0 52.8,56.8 C56.8,58.4 58.4,59.8 58.4,62.0 C58.4,64.0 56.6,65.4 54.0,65.4 C51.4,65.4 49.8,64.0 49.0,62.6 C48.3,61.4 46.7,61.2 45.6,62.2 C44.5,63.2 44.4,64.8 45.4,66.0 C47.3,68.4 50.4,70.4 54.2,70.4 C60.4,70.4 64.4,66.8 64.4,62.0 C64.4,57.0 60.4,55.0 55.8,53.2 C51.8,51.6 49.8,50.2 49.8,48.0 C49.8,46.0 51.6,44.8 54.0,44.8 C56.2,44.8 57.6,45.8 58.4,47.0 C59.1,48.0 60.6,48.2 61.7,47.4 C62.3,47.0 62.1,46.3 62.0,45.6 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="44" android:startY="40" android:endX="64" android:endY="71">
+                    <item android:color="#FFFFFF" android:offset="0.0" />
+                    <item android:color="#FFF3C8" android:offset="0.35" />
+                    <item android:color="#95FFF0" android:offset="0.72" />
+                    <item android:color="#39D5C6" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

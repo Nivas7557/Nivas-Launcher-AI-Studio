@@ -17,9 +17,11 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.text.TextUtils
 import android.util.LruCache
 import android.view.Gravity
@@ -107,7 +109,7 @@ object AppTileDesign {
         return iconDrawable to false
     }
 
-    // Builds a studio-quality 16:9 TV banner (320x180) trimming transparent margins and zooming the icon to fit cleanly.
+    // Builds a studio-quality 16:9 TV banner (320x180) separating AdaptiveIconDrawable layers cleanly with zero white stickers.
     private fun generateAutoTvBanner(
         ctx: Context,
         pkg: String,
@@ -115,15 +117,50 @@ object AppTileDesign {
         dominantCol: Int
     ): BitmapDrawable? {
         if (iconDrawable == null) return null
-        val sampleSz = 96
+        val sampleSz = 128
         var srcBmp: Bitmap? = null
+        var bgSampleBmp: Bitmap? = null
         return try {
+            val adaptiveBg: Drawable?
+            val emblemDrawable: Drawable
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && iconDrawable is AdaptiveIconDrawable) {
+                adaptiveBg = iconDrawable.background
+                emblemDrawable = iconDrawable.foreground ?: iconDrawable
+            } else {
+                adaptiveBg = null
+                emblemDrawable = iconDrawable
+            }
+
+            // Detect whether an adaptive background is plain white/light vs colorful artwork.
+            var useFullBleedAdaptiveBg = false
+            if (adaptiveBg != null) {
+                bgSampleBmp = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+                val bgCanvas = Canvas(bgSampleBmp)
+                adaptiveBg.setBounds(0, 0, 24, 24)
+                adaptiveBg.draw(bgCanvas)
+                var lumSum = 0f
+                var satSum = 0f
+                val bgHsv = FloatArray(3)
+                for (py in 4 until 20) {
+                    for (px in 4 until 20) {
+                        val c = bgSampleBmp.getPixel(px, py)
+                        Color.colorToHSV(c, bgHsv)
+                        satSum += bgHsv[1]
+                        lumSum += bgHsv[2]
+                    }
+                }
+                val count = 16f * 16f
+                val avgSat = satSum / count
+                val avgLum = lumSum / count
+                useFullBleedAdaptiveBg = !(avgSat < 0.14f && avgLum > 0.84f)
+            }
+
             srcBmp = Bitmap.createBitmap(sampleSz, sampleSz, Bitmap.Config.ARGB_8888)
             val srcCanvas = Canvas(srcBmp)
-            iconDrawable.setBounds(0, 0, sampleSz, sampleSz)
-            iconDrawable.draw(srcCanvas)
+            emblemDrawable.setBounds(0, 0, sampleSz, sampleSz)
+            emblemDrawable.draw(srcCanvas)
 
-            // Detect non-transparent bounding box & secondary palette harmony from source pixels.
+            // Detect non-transparent bounding box & secondary palette harmony from emblem pixels.
             var minX = sampleSz
             var minY = sampleSz
             var maxX = -1
@@ -138,16 +175,16 @@ object AppTileDesign {
                 for (x in 0 until sampleSz) {
                     val px = srcBmp.getPixel(x, y)
                     val a = Color.alpha(px)
-                    if (a > 24) {
+                    if (a > 20) {
                         if (x < minX) minX = x
                         if (x > maxX) maxX = x
                         if (y < minY) minY = y
                         if (y > maxY) maxY = y
-                        if (a > 170) {
+                        if (a > 165) {
                             Color.colorToHSV(px, hsvPx)
                             val hueDiff = kotlin.math.abs(hsvPx[0] - hsvDom[0]).let { minOf(it, 360f - it) }
-                            val score = (hueDiff / 180f) + hsvPx[1] * 0.9f + hsvPx[2] * 0.4f
-                            if (hsvPx[2] > 0.20f && score > secScore) {
+                            val score = (hueDiff / 180f) + hsvPx[1] * 1.1f + hsvPx[2] * 0.45f
+                            if (hsvPx[2] > 0.22f && hsvPx[1] > 0.16f && score > secScore) {
                                 secScore = score
                                 secColor = px
                             }
@@ -160,32 +197,35 @@ object AppTileDesign {
                 minX = 0; minY = 0; maxX = sampleSz - 1; maxY = sampleSz - 1
             }
 
+            // Check if the cropped emblem fills its 4 corners (opaque box) vs free-form organic silhouette.
+            val corners = intArrayOf(
+                srcBmp.getPixel(minX.coerceIn(0, sampleSz - 1), minY.coerceIn(0, sampleSz - 1)),
+                srcBmp.getPixel(maxX.coerceIn(0, sampleSz - 1), minY.coerceIn(0, sampleSz - 1)),
+                srcBmp.getPixel(minX.coerceIn(0, sampleSz - 1), maxY.coerceIn(0, sampleSz - 1)),
+                srcBmp.getPixel(maxX.coerceIn(0, sampleSz - 1), maxY.coerceIn(0, sampleSz - 1))
+            )
+            val isBoxedEmblem = corners.count { Color.alpha(it) > 200 } >= 3
+
             val bw = 320
             val bh = 180
             val bannerBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bannerBmp)
 
-            // Lush 16:9 dynamic dominant-color gradient fill (diagonal gradient + volumetric center aura + top sheen).
-            val hsvDom2 = FloatArray(3)
-            Color.colorToHSV(dominantCol, hsvDom2)
-
-            val hsvDeep = floatArrayOf(
-                hsvDom2[0],
-                (hsvDom2[1] * 0.92f).coerceIn(0.32f, 0.96f),
-                (hsvDom2[2] * 0.26f).coerceIn(0.10f, 0.24f)
+            // Vivid 16:9 dynamic dominant-color gradient backdrop.
+            val hsvRichBase = floatArrayOf(
+                hsvDom[0],
+                if (hsvDom[1] > 0.14f) (hsvDom[1] * 1.08f).coerceIn(0.46f, 0.96f) else 0.35f,
+                (hsvDom[2] * 0.54f).coerceIn(0.24f, 0.48f)
             )
-            val deepCol = Color.HSVToColor(hsvDeep)
-
-            val hsvRich = floatArrayOf(
-                hsvDom2[0],
-                (hsvDom2[1] * 0.96f).coerceIn(0.38f, 0.98f),
-                (hsvDom2[2] * 0.56f).coerceIn(0.24f, 0.50f)
-            )
-            val richCol = Color.HSVToColor(hsvRich)
-
+            val richCol = Color.HSVToColor(hsvRichBase)
+            val deepCol = Color.HSVToColor(floatArrayOf(
+                hsvRichBase[0],
+                (hsvRichBase[1] * 0.96f).coerceIn(0.40f, 0.96f),
+                (hsvRichBase[2] * 0.45f).coerceIn(0.10f, 0.22f)
+            ))
             val hsvSec = FloatArray(3)
             Color.colorToHSV(secColor, hsvSec)
-            hsvSec[1] = (hsvSec[1] * 0.90f).coerceIn(0.30f, 0.95f)
+            hsvSec[1] = if (hsvSec[1] > 0.14f) (hsvSec[1] * 1.05f).coerceIn(0.42f, 0.96f) else hsvRichBase[1]
             hsvSec[2] = (hsvSec[2] * 0.44f).coerceIn(0.18f, 0.42f)
             val secMidCol = Color.HSVToColor(hsvSec)
 
@@ -193,36 +233,57 @@ object AppTileDesign {
             paint.shader = LinearGradient(
                 0f, 0f, bw.toFloat(), bh.toFloat(),
                 intArrayOf(deepCol, richCol, secMidCol),
-                floatArrayOf(0f, 0.54f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
-
-            // Volumetric center spotlight in dominant icon color.
-            paint.shader = RadialGradient(
-                bw * 0.5f, bh * 0.48f, bw * 0.48f,
-                intArrayOf(LayoutMetrics.withAlpha(dominantCol, 175), LayoutMetrics.withAlpha(secColor, 65), Color.TRANSPARENT),
                 floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
 
-            // Subtle upper-left glossy light wash so the 16:9 gradient feels dimensional.
+            // Blend rich colorful adaptive background full-bleed when non-white.
+            if (useFullBleedAdaptiveBg && adaptiveBg != null) {
+                adaptiveBg.setBounds(-30, -100, bw + 30, bh + 100)
+                adaptiveBg.draw(canvas)
+                paint.shader = LinearGradient(
+                    0f, 0f, bw.toFloat(), bh.toFloat(),
+                    intArrayOf(
+                        LayoutMetrics.withAlpha(deepCol, 115),
+                        LayoutMetrics.withAlpha(richCol, 55),
+                        LayoutMetrics.withAlpha(deepCol, 135)
+                    ),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
+            }
+
+            // Volumetric center aura spotlight + soft dark logo legibility cushion when needed.
+            paint.shader = RadialGradient(
+                bw * 0.5f, bh * 0.48f, bw * 0.50f,
+                intArrayOf(
+                    LayoutMetrics.withAlpha(dominantCol, if (useFullBleedAdaptiveBg) 95 else 185),
+                    LayoutMetrics.withAlpha(secColor, 68),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
+
+            // Subtle upper-left specular studio light wash for dimensional TV glass polish.
             paint.shader = LinearGradient(
-                0f, 0f, 0f, bh * 0.55f,
-                intArrayOf(Color.argb(46, 255, 255, 255), Color.TRANSPARENT),
+                0f, 0f, bw * 0.45f, bh * 0.65f,
+                intArrayOf(Color.argb(48, 255, 255, 255), Color.TRANSPARENT),
                 null,
                 Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, bw.toFloat(), bh * 0.55f, paint)
+            canvas.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
 
-            // Centered crisp emblem sizing (keeps icons balanced and sharp inside 16:9 banner without over-stretching).
+            // Centered crisp emblem sizing.
             val cropW = (maxX - minX + 1).toFloat()
             val cropH = (maxY - minY + 1).toFloat()
             val trimRect = Rect(minX, minY, maxX + 1, maxY + 1)
 
-            val targetMaxW = bw * 0.48f
-            val targetMaxH = bh * 0.62f
+            val targetMaxW = bw * (if (isBoxedEmblem) 0.40f else 0.46f)
+            val targetMaxH = bh * (if (isBoxedEmblem) 0.60f else 0.66f)
             val scale = min(targetMaxW / cropW, targetMaxH / cropH)
             val drawW = cropW * scale
             val drawH = cropH * scale
@@ -231,34 +292,46 @@ object AppTileDesign {
             val iconRect = RectF(left, top, left + drawW, top + drawH)
 
             paint.shader = null
-            // Soft drop shadow beneath centered emblem for floating 3D depth.
+            // Soft floating 3D drop shadow beneath the centered emblem.
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    bw * 0.5f, top + drawH * 0.88f, maxOf(drawW, drawH) * 0.65f,
-                    intArrayOf(Color.argb(125, 0, 0, 0), Color.TRANSPARENT),
+                    bw * 0.5f, top + drawH * 0.86f, maxOf(drawW, drawH) * 0.68f,
+                    intArrayOf(Color.argb(130, 0, 0, 0), Color.TRANSPARENT),
                     null, Shader.TileMode.CLAMP
                 )
             }
             canvas.drawOval(
-                RectF(left - drawW * 0.06f, top + drawH * 0.55f, left + drawW * 1.06f, top + drawH * 1.12f),
+                RectF(left - drawW * 0.08f, top + drawH * 0.52f, left + drawW * 1.08f, top + drawH * 1.14f),
                 shadowPaint
             )
 
-            // Round off square/opaque adaptive icon stickers cleanly so there are no harsh sharp corners.
-            val clipPath = android.graphics.Path().apply {
-                val r = min(drawW, drawH) * 0.22f
-                addRoundRect(iconRect, r, r, android.graphics.Path.Direction.CW)
+            if (isBoxedEmblem) {
+                val clipPath = android.graphics.Path().apply {
+                    val r = min(drawW, drawH) * 0.24f
+                    addRoundRect(iconRect, r, r, android.graphics.Path.Direction.CW)
+                }
+                canvas.save()
+                canvas.clipPath(clipPath)
+                canvas.drawBitmap(srcBmp, trimRect, iconRect, paint)
+                canvas.restore()
+
+                // Crisp subtle glass edge rim around boxed emblems.
+                val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.5f
+                    color = Color.argb(72, 255, 255, 255)
+                }
+                canvas.drawPath(clipPath, rimPaint)
+            } else {
+                canvas.drawBitmap(srcBmp, trimRect, iconRect, paint)
             }
-            canvas.save()
-            canvas.clipPath(clipPath)
-            canvas.drawBitmap(srcBmp, trimRect, iconRect, paint)
-            canvas.restore()
 
             BitmapDrawable(ctx.resources, bannerBmp)
         } catch (_: Exception) {
             null
         } finally {
             srcBmp?.let { if (!it.isRecycled) it.recycle() }
+            bgSampleBmp?.let { if (!it.isRecycled) it.recycle() }
         }
     }
 

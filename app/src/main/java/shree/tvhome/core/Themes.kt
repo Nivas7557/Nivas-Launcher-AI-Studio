@@ -170,10 +170,10 @@ object Themes {
         GreetingFontSpec("mono", "Cyber Mono", "monospace")
     )
     val TILE_SHAPES = listOf(
+        OptionSpec("rounded", "TV Card"),
         OptionSpec("squircle", "Squircle"),
         OptionSpec("circle", "Capsule"),
-        OptionSpec("heart", "Heart"),
-        OptionSpec("rounded", "Banner")
+        OptionSpec("heart", "Heart")
     )
     // WMO weather code mappings shared across ClockWeatherCardDesign and backdrop weather aura.
     val WEATHER_VISUAL_SPECS = listOf(

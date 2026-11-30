@@ -1,11 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Important instructions:
-     - Reuse vector drawables directly to minimize APK size and asset duplication. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/ic_launcher_background" />
-    <item
-        android:width="136dp"
-        android:height="136dp"
-        android:gravity="center"
-        android:drawable="@drawable/ic_launcher_foreground" />
-</layer-list>
+     - API 21-23 pure-vector fallback banner (no gradient tags so AGP never rasterizes PNGs). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+
+    <path android:fillColor="#062B3A" android:pathData="M0,0 L320,0 L320,180 L0,180 Z" />
+    <path android:fillColor="#0D6E6B" android:pathData="M0,0 L320,0 L320,115 C220,145 90,105 0,130 Z" />
+    <path android:fillColor="#2640E8D4" android:pathData="M160,18 A120,72 0 1,1 159.9,18 Z" />
+    <path android:fillColor="#E8FFFFFF" android:pathData="M56,34 Q56,42 64,42 Q56,42 56,50 Q56,42 48,42 Q56,42 56,34 Z" />
+    <path android:fillColor="#FFFFF4C8" android:pathData="M262,32 Q262,41 271,41 Q262,41 262,50 Q262,41 253,41 Q262,41 262,32 Z" />
+
+    <group android:translateX="70" android:translateY="0" android:scaleX="1.6667" android:scaleY="1.6667">
+        <path
+            android:fillColor="#48E8D8"
+            android:pathData="M52.3,24.2 C53.3,23.4 54.7,23.4 55.7,24.2 L82.4,45.2 C83.6,46.2 82.9,48.0 81.4,48.0 L75.2,48.0 L75.2,75.8 C75.2,78.9 72.7,81.4 69.6,81.4 L38.4,81.4 C35.3,81.4 32.8,78.9 32.8,75.8 L32.8,48.0 L26.6,48.0 C25.1,48.0 24.4,46.2 25.6,45.2 Z" />
+        <path
+            android:fillColor="#063342"
+            android:pathData="M54,31.0 L70.2,44.2 L70.2,73.2 C70.2,74.8 68.9,76.0 67.3,76.0 L40.7,76.0 C39.1,76.0 37.8,74.8 37.8,73.2 L37.8,44.2 Z" />
+        <path
+            android:fillColor="#FFF7E2"
+            android:pathData="M62.0,45.6 C61.8,42.2 58.4,40.4 54.0,40.4 C48.0,40.4 44.2,43.8 44.2,48.2 C44.2,53.0 48.2,55.0 52.8,56.8 C56.8,58.4 58.4,59.8 58.4,62.0 C58.4,64.0 56.6,65.4 54.0,65.4 C51.4,65.4 49.8,64.0 49.0,62.6 C48.3,61.4 46.7,61.2 45.6,62.2 C44.5,63.2 44.4,64.8 45.4,66.0 C47.3,68.4 50.4,70.4 54.2,70.4 C60.4,70.4 64.4,66.8 64.4,62.0 C64.4,57.0 60.4,55.0 55.8,53.2 C51.8,51.6 49.8,50.2 49.8,48.0 C49.8,46.0 51.6,44.8 54.0,44.8 C56.2,44.8 57.6,45.8 58.4,47.0 C59.1,48.0 60.6,48.2 61.7,47.4 C62.3,47.0 62.1,46.3 62.0,45.6 Z" />
+    </group>
+</vector>

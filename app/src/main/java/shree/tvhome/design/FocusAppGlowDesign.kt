@@ -166,11 +166,11 @@ class FocusAppGlowDesign(
                 targetPath.close()
             }
             "squircle" -> {
-                val r = minOf(LayoutMetrics.dpF(context, 24f), rh * 0.30f)
+                val r = minOf(LayoutMetrics.dpF(context, 16f), rh * 0.24f)
                 targetPath.addRoundRect(targetRect, r, r, Path.Direction.CW)
             }
             else -> {
-                val r = minOf(LayoutMetrics.dpF(context, 13f), rh * 0.19f)
+                val r = minOf(LayoutMetrics.dpF(context, 11f), rh * 0.16f)
                 targetPath.addRoundRect(targetRect, r, r, Path.Direction.CW)
             }
         }

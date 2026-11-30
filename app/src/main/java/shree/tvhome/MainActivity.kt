@@ -362,8 +362,8 @@ class MainActivity : Activity() {
         homeScreen.contentArea.addView(
             drawerLayout,
             FrameLayout.LayoutParams(stageW, -1, Gravity.END).apply {
-                topMargin = LayoutMetrics.dp(this@MainActivity, 6)
-                bottomMargin = LayoutMetrics.dp(this@MainActivity, 10)
+                topMargin = LayoutMetrics.dp(this@MainActivity, 4)
+                bottomMargin = 0
             }
         )
         panelHub = PanelHub(

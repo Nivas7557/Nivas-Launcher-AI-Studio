@@ -48,23 +48,30 @@ object InlineStyleSubMenus {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = fillViewport
-            clipChildren = false
+            clipChildren = true
             clipToPadding = false
-            val hPad = LayoutMetrics.dp(ctx, 8)
-            val vPad = LayoutMetrics.dp(ctx, 6)
-            setPadding(hPad, vPad, hPad, vPad + LayoutMetrics.dp(ctx, 2))
+            val hPad = LayoutMetrics.dp(ctx, 10)
+            val vPad = LayoutMetrics.dp(ctx, 7)
+            setPadding(hPad, vPad, hPad, vPad)
         }
 
-    // Creates a frosted sub-menu box with crisp Left/Right instructions and unclipped horizontal scroll strip.
+    // Creates a frosted sub-menu box with crisp Left/Right instructions and strictly clipped rounded frame.
     fun createContainer(ctx: Context, settings: AppSettings): LinearLayout =
         LinearLayout(ctx).apply {
             tag = "inline_sub_menu"
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
-            clipChildren = false
-            clipToPadding = false
-            val padH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.006f, minDp = 4, maxDp = 8, horizontal = true)
-            val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.006f, minDp = 5, maxDp = 8, horizontal = false)
+            clipChildren = true
+            clipToPadding = true
+            val radiusPx = LayoutMetrics.dpF(ctx, 14f)
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                }
+            }
+            clipToOutline = true
+            val padH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.005f, minDp = 4, maxDp = 6, horizontal = true)
+            val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.005f, minDp = 5, maxDp = 7, horizontal = false)
             setPadding(padH, padV, padH, padV)
 
             var lastTheme = ""
@@ -76,10 +83,10 @@ object InlineStyleSubMenus {
                     val panelCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
                     background = GradientDrawable(
                         GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(LayoutMetrics.withAlpha(panelCols.first(), 168), LayoutMetrics.withAlpha(panelCols.last(), 138))
+                        intArrayOf(LayoutMetrics.withAlpha(panelCols.first(), 176), LayoutMetrics.withAlpha(panelCols.last(), 148))
                     ).apply {
-                        cornerRadius = LayoutMetrics.dpF(ctx, 14f)
-                        setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(settings.accentColor, 130))
+                        cornerRadius = radiusPx
+                        setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(settings.accentColor, 138))
                     }
                 }
             }
@@ -90,14 +97,14 @@ object InlineStyleSubMenus {
                 override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncContainerBg) }
             })
             addView(TextView(ctx).apply {
-                text = "◄  Left / Right to preview • OK to apply • Up / Down to close  ►"
-                textSize = 7.6f
+                text = "◄  Left/Right preview • OK apply • Up/Down close  ►"
+                textSize = 7.4f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(Themes.getSecondaryTextColor(settings.tileColor))
-                setPadding(LayoutMetrics.dp(ctx, 4), 0, LayoutMetrics.dp(ctx, 4), LayoutMetrics.dp(ctx, 2))
+                setPadding(LayoutMetrics.dp(ctx, 6), 0, LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 1))
             }, LinearLayout.LayoutParams(-1, -2))
         }
 
@@ -207,9 +214,9 @@ object InlineStyleSubMenus {
             clipToPadding = false
         }
 
-        val cardW = LayoutMetrics.dynamicSpace(ctx, ratio = 0.115f, minDp = 104, maxDp = 132, horizontal = true)
-        val previewH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.042f, minDp = 30, maxDp = 40, horizontal = false)
-        val cardPadH = LayoutMetrics.dp(ctx, 7)
+        val cardW = LayoutMetrics.dynamicSpace(ctx, ratio = 0.105f, minDp = 94, maxDp = 122, horizontal = true)
+        val previewH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.040f, minDp = 28, maxDp = 38, horizontal = false)
+        val cardPadH = LayoutMetrics.dp(ctx, 6)
         val cardPadV = LayoutMetrics.dp(ctx, 6)
         val cards = ArrayList<Triple<String, LinearLayout, () -> Unit>>()
 
@@ -495,7 +502,7 @@ object InlineStyleSubMenus {
             clipChildren = false
             clipToPadding = false
         }
-        val orbSize = optH
+        val orbSize = minOf(optH, LayoutMetrics.dp(ctx, 34))
         val swatches = ArrayList<Pair<Int, View>>()
         val syncSwatches: () -> Unit = { swatches.forEach { (_, v) -> v.invalidate() } }
 
@@ -530,7 +537,7 @@ object InlineStyleSubMenus {
                 isFocusable = true
                 isClickable = true
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.12f, 5f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.08f, 4f)
                     if (f) {
                         hScroll.post { hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0) }
                         if (settings.accentColor != spec.color) {
@@ -657,14 +664,14 @@ object InlineStyleSubMenus {
         getCommittedTheme: () -> String,
         onCommit: (String) -> Unit
     ): Pair<() -> Unit, () -> View?> {
-        val hScroll = createScrollStrip(ctx, fillViewport = true)
+        val hScroll = createScrollStrip(ctx, fillViewport = false)
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             clipChildren = false
             clipToPadding = false
         }
-        val orbSize = optH
+        val orbSize = minOf(optH, LayoutMetrics.dp(ctx, 34))
         val orbs = ArrayList<Pair<String, View>>()
         val syncOrbs: () -> Unit = { orbs.forEach { (_, v) -> v.invalidate() } }
 
@@ -699,7 +706,7 @@ object InlineStyleSubMenus {
                 isFocusable = true
                 isClickable = true
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.12f, 5f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.08f, 4f)
                     if (f) {
                         hScroll.post { hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0) }
                         if (settings.tileColor != theme.key) {
