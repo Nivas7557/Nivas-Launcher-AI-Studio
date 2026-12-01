@@ -48,7 +48,7 @@ object ClockWidgetPanel {
         panel.addView(previewStage, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
 
         PanelSurfaceKit.addSectionHeader(context, panel, settings, "CLOCK STYLE")
-        PanelSurfaceKit.addSegmentedTrack(
+        val findActiveClockStyle = PanelSurfaceKit.addSegmentedTrack(
             ctx = context,
             parent = panel,
             settings = settings,
@@ -112,7 +112,8 @@ object ClockWidgetPanel {
                 PanelSurfaceKit.updateActionRow(
                     context, locationRow, "📍", "Choose Manual Location", resolveCityLabel(), settings.accentColor
                 )
-            }
+            },
+            findPreferredFocus = findActiveClockStyle
         )
     }
 }

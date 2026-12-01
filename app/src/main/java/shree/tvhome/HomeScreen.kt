@@ -13,7 +13,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
@@ -28,6 +27,7 @@ import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
 import shree.tvhome.design.AppsShelfDesign
 import shree.tvhome.design.FocusAppGlowDesign
+import shree.tvhome.panels.PanelSurfaceKit
 import kotlin.math.sin
 
 class HomeScreen(
@@ -55,7 +55,6 @@ class HomeScreen(
         clipToPadding = false
         val screenH = context.resources.displayMetrics.heightPixels
         val hPad = LayoutMetrics.screenHorizontalPadding(context)
-        val topBarHeight = LayoutMetrics.dynamicSpace(context, ratio = Themes.HEADER_BAR_HEIGHT_RATIO, minDp = Themes.HEADER_BAR_MIN_DP, maxDp = Themes.HEADER_BAR_MAX_DP, horizontal = false)
         val verticalEdgeGap = maxOf(LayoutMetrics.dp(context, 18), (screenH * Themes.VERTICAL_EDGE_SAFE_RATIO).toInt())
         val bandGap = LayoutMetrics.dynamicSpace(context, ratio = Themes.SHELF_BAND_GAP_RATIO, minDp = 8, maxDp = 16, horizontal = false)
         setPadding(hPad, verticalEdgeGap, hPad, verticalEdgeGap)
@@ -81,13 +80,17 @@ class HomeScreen(
             clipChildren = false
             clipToPadding = false
             setPadding(ribbonPadH, ribbonPadV, ribbonPadH, ribbonPadV)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.argb(95, 255, 95, 125), Color.argb(45, 32, 24, 58))
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(context, 18f)
-                setStroke(LayoutMetrics.dp(context, 1), Color.argb(130, 255, 130, 155))
-            }
+            background = PanelSurfaceKit.crystalGlassBg(
+                ctx = context,
+                fillColors = intArrayOf(Color.argb(66, 255, 95, 130), Color.argb(34, 28, 20, 52)),
+                accent = Color.rgb(255, 118, 152),
+                focused = false,
+                cornerRadiusDp = 18f,
+                rimTopAlpha = 135,
+                rimBottomAlpha = 36,
+                strokeDp = 0.95f,
+                sheenTopAlpha = 44
+            )
         }
         val hiddenHeader = AppsShelfDesign.createHeader(context, "HIDDEN APPS", isFavoritesRow = false, settings = settings)
         hiddenCount = hiddenHeader.findViewWithTag("count_tv")
@@ -101,21 +104,26 @@ class HomeScreen(
             val bPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.010f, minDp = 10, maxDp = 16, horizontal = true)
             val bPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 4, maxDp = 8, horizontal = false)
             setPadding(bPadH, bPadV, bPadH, bPadV)
-            background = GradientDrawable().apply {
-                setColor(Color.argb(85, 255, 255, 255))
-                cornerRadius = LayoutMetrics.dpF(context, 14f)
-                setStroke(LayoutMetrics.dp(context, 1), Color.argb(140, 255, 255, 255))
+            background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, false, settings.tileColor)
+            setOnFocusChangeListener { v, f ->
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.06f, 4f)
+                v.background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, f, settings.tileColor)
+                setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
             }
-            setOnFocusChangeListener { v, f -> AnimationController.animateFocus(v, f, settings.motionStyle, 1.06f, 4f) }
             setOnClickListener { closeHiddenRibbon() }
         }
         hiddenHeader.addView(closeHiddenBtn, LayoutParams(-2, -2).apply { leftMargin = LayoutMetrics.dp(context, 10) })
-        hiddenHeader.background = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.argb(72, 255, 95, 125), Color.argb(56, 32, 24, 58))
-        ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 999f)
-        }
+        hiddenHeader.background = PanelSurfaceKit.crystalGlassBg(
+            ctx = context,
+            fillColors = intArrayOf(Color.argb(58, 255, 95, 130), Color.argb(34, 32, 24, 58)),
+            accent = Color.rgb(255, 118, 152),
+            focused = false,
+            cornerRadiusDp = 999f,
+            rimTopAlpha = 110,
+            rimBottomAlpha = 28,
+            strokeDp = 0.85f,
+            sheenTopAlpha = 38
+        )
         hiddenSection.addView(hiddenHeader, LayoutParams(-2, -2).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             bottomMargin = LayoutMetrics.dp(context, 6)
@@ -146,13 +154,7 @@ class HomeScreen(
             val fPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 4, maxDp = 7, horizontal = false)
             setPadding(fPadH, fPadV, fPadH, fPadV)
             val syncFavHeader = {
-                val glassCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(LayoutMetrics.withAlpha(glassCols.first(), 74), LayoutMetrics.withAlpha(glassCols.last(), 58))
-                ).apply {
-                    cornerRadius = LayoutMetrics.dpF(context, 999f)
-                }
+                background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, false, settings.tileColor)
             }
             syncFavHeader()
             settings.addStyleListener(syncFavHeader)
@@ -193,16 +195,7 @@ class HomeScreen(
             val rPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 4, maxDp = 7, horizontal = false)
             setPadding(rPadH, rPadV, rPadH, rPadV)
             val syncRibbonBg = {
-                val glassCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.LEFT_RIGHT,
-                    intArrayOf(
-                        LayoutMetrics.withAlpha(glassCols.first(), 74),
-                        LayoutMetrics.withAlpha(glassCols.last(), 58)
-                    )
-                ).apply {
-                    cornerRadius = LayoutMetrics.dpF(context, 999f)
-                }
+                background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, false, settings.tileColor)
             }
             syncRibbonBg()
             settings.addStyleListener(syncRibbonBg)

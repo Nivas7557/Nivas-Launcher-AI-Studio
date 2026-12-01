@@ -18,7 +18,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -39,6 +38,7 @@ import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
 import shree.tvhome.design.GreetingCardDesign
 import shree.tvhome.design.VectorGlyphDesign
+import shree.tvhome.panels.PanelSurfaceKit
 import kotlin.math.roundToInt
 
 class TopHeaderBar(
@@ -67,10 +67,10 @@ class TopHeaderBar(
         val onClick: () -> Unit
     )
 
-    private lateinit var avatarImageView: ImageView
-    private lateinit var avatarInitialTv: TextView
-    private lateinit var greetingCard: GreetingCardDesign
-    private lateinit var nudgeOverlayBubble: TextView
+    private val avatarImageView: ImageView
+    private val avatarInitialTv: TextView
+    private val greetingCard: GreetingCardDesign
+    private val nudgeOverlayBubble: TextView
     private lateinit var ramTv: TextView
     private lateinit var wifiPill: LinearLayout
     private lateinit var wifiIconView: VectorGlyphDesign
@@ -183,18 +183,28 @@ class TopHeaderBar(
             isFocusable = true
             isClickable = true
             outlineProvider = null
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(settings.accentColor)
-                setStroke(LayoutMetrics.dp(context, 2), Color.WHITE)
+            val syncAvatarBg = { focused: Boolean ->
+                val spec = Themes.getAccentSpec(settings.accentColor, settings.accentName)
+                val cols = intArrayOf(
+                    LayoutMetrics.withAlpha(spec.gradientColors.first(), if (focused) 185 else 135),
+                    LayoutMetrics.withAlpha(spec.gradientColors.last(), if (focused) 145 else 95)
+                )
+                background = PanelSurfaceKit.crystalGlassBg(
+                    ctx = context,
+                    fillColors = cols,
+                    accent = settings.accentColor,
+                    focused = focused,
+                    isOval = true,
+                    rimTopAlpha = if (focused) 235 else 165,
+                    rimBottomAlpha = if (focused) 125 else 58,
+                    strokeDp = if (focused) 2.0f else 1.25f,
+                    sheenTopAlpha = if (focused) 82 else 62
+                )
             }
+            syncAvatarBg(false)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.08f, 12f)
-                v.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(settings.accentColor)
-                    setStroke(LayoutMetrics.dp(context, if (f) 3 else 2), if (f) settings.accentColor else Color.WHITE)
-                }
+                syncAvatarBg(f)
             }
             setOnClickListener { callbacks.onProfileClick() }
         }
@@ -249,7 +259,25 @@ class TopHeaderBar(
         }
 
         syncLiveStatus(refreshProfile = true)
-        val syncGreetingAccent = { greetingCard.setAccentColor(settings.accentColor) }
+        val syncGreetingAccent = {
+            greetingCard.setAccentColor(settings.accentColor)
+            val focused = avatarFrame.hasFocus()
+            val spec = Themes.getAccentSpec(settings.accentColor, settings.accentName)
+            avatarFrame.background = PanelSurfaceKit.crystalGlassBg(
+                ctx = context,
+                fillColors = intArrayOf(
+                    LayoutMetrics.withAlpha(spec.gradientColors.first(), if (focused) 185 else 135),
+                    LayoutMetrics.withAlpha(spec.gradientColors.last(), if (focused) 145 else 95)
+                ),
+                accent = settings.accentColor,
+                focused = focused,
+                isOval = true,
+                rimTopAlpha = if (focused) 235 else 165,
+                rimBottomAlpha = if (focused) 125 else 58,
+                strokeDp = if (focused) 2.0f else 1.25f,
+                sheenTopAlpha = if (focused) 82 else 62
+            )
+        }
         settings.addStyleListener(syncGreetingAccent)
         addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
@@ -273,8 +301,12 @@ class TopHeaderBar(
             })
             addView(ramTv)
             val syncVisual = {
-                background = pillBg(hasFocus(), settings.accentColor)
-                ramTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+                val f = hasFocus()
+                background = pillBg(f, settings.accentColor)
+                ramTv.setTextColor(
+                    if (f) Themes.getActiveGlassTextColor(settings.tileColor)
+                    else Themes.getPrimaryTextColor(settings.tileColor)
+                )
             }
             syncVisual()
             settings.addStyleListener(syncVisual)
@@ -311,18 +343,31 @@ class TopHeaderBar(
             })
             addView(wifiLabelTv)
             val syncWifiBg = {
-                wifiLabelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
                 val f = hasFocus()
                 if (wifiStateMode == 2) {
                     val green = Color.rgb(46, 232, 138)
-                    background = GradientDrawable().apply {
-                        setColor(if (f) Color.argb(125, 34, 130, 86) else Color.argb(75, 24, 98, 64))
-                        setStroke(LayoutMetrics.dp(context, if (f) 2 else 1), if (f) Color.WHITE else green)
-                        cornerRadius = LayoutMetrics.dpF(context, 22f)
-                    }
+                    background = PanelSurfaceKit.crystalGlassBg(
+                        ctx = context,
+                        fillColors = if (f) {
+                            intArrayOf(Color.argb(122, 34, 152, 96), Color.argb(82, 18, 98, 64))
+                        } else {
+                            intArrayOf(Color.argb(72, 24, 118, 76), Color.argb(42, 14, 72, 48))
+                        },
+                        accent = green,
+                        focused = f,
+                        cornerRadiusDp = 999f,
+                        rimTopAlpha = if (f) 215 else 135,
+                        rimBottomAlpha = if (f) 115 else 52,
+                        strokeDp = if (f) 1.45f else 1.0f,
+                        sheenTopAlpha = if (f) 68 else 46
+                    )
                     wifiLabelTv.setTextColor(Color.WHITE)
                 } else {
                     background = pillBg(f, settings.accentColor)
+                    wifiLabelTv.setTextColor(
+                        if (f) Themes.getActiveGlassTextColor(settings.tileColor)
+                        else Themes.getPrimaryTextColor(settings.tileColor)
+                    )
                 }
             }
             syncWifiBg()
@@ -473,21 +518,38 @@ class TopHeaderBar(
                 wifiIconView.setIcon("wifi", green, Color.rgb(122, 250, 215))
                 wifiLabelTv.text = "WI-FI"
                 wifiLabelTv.setTextColor(Color.WHITE)
-                wifiPill.background = GradientDrawable().apply {
-                    setColor(Color.argb(75, 24, 98, 64))
-                    setStroke(LayoutMetrics.dp(context, 2), green)
-                    cornerRadius = LayoutMetrics.dpF(context, 22f)
-                }
+                val f = wifiPill.hasFocus()
+                wifiPill.background = PanelSurfaceKit.crystalGlassBg(
+                    ctx = context,
+                    fillColors = if (f) {
+                        intArrayOf(Color.argb(122, 34, 152, 96), Color.argb(82, 18, 98, 64))
+                    } else {
+                        intArrayOf(Color.argb(72, 24, 118, 76), Color.argb(42, 14, 72, 48))
+                    },
+                    accent = green,
+                    focused = f,
+                    cornerRadiusDp = 999f,
+                    rimTopAlpha = if (f) 215 else 135,
+                    rimBottomAlpha = if (f) 115 else 52,
+                    strokeDp = if (f) 1.45f else 1.0f,
+                    sheenTopAlpha = if (f) 68 else 46
+                )
                 wifiBubbleTv.text = " $connectedSsid"
                 wifiBubbleTv.alpha = 1f
                 wifiBubbleTv.translationY = 0f
                 wifiBubbleTv.scaleX = 1f
                 wifiBubbleTv.scaleY = 1f
-                wifiBubbleTv.background = GradientDrawable().apply {
-                    setColor(Color.argb(205, 18, 72, 48))
-                    setStroke(LayoutMetrics.dp(context, 1), green)
-                    cornerRadius = LayoutMetrics.dpF(context, 12f)
-                }
+                wifiBubbleTv.background = PanelSurfaceKit.crystalGlassBg(
+                    ctx = context,
+                    fillColors = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40)),
+                    accent = green,
+                    focused = false,
+                    cornerRadiusDp = 12f,
+                    rimTopAlpha = 145,
+                    rimBottomAlpha = 48,
+                    strokeDp = 0.9f,
+                    sheenTopAlpha = 48
+                )
                 wifiBubbleTv.visibility = View.VISIBLE
                 startPendulumSwing()
             }
@@ -539,13 +601,17 @@ class TopHeaderBar(
     private fun triggerMistBubbleCycle() {
         wifiBubbleTv.animate().cancel()
         wifiBubbleTv.text = "○"
-        wifiBubbleTv.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.argb(165, 95, 145, 210), Color.argb(120, 55, 90, 150))
-        ).apply {
-            setStroke(LayoutMetrics.dp(context, 1), Color.argb(160, 185, 225, 255))
-            cornerRadius = LayoutMetrics.dpF(context, 12f)
-        }
+        wifiBubbleTv.background = PanelSurfaceKit.crystalGlassBg(
+            ctx = context,
+            fillColors = intArrayOf(Color.argb(102, 105, 165, 235), Color.argb(58, 55, 95, 165)),
+            accent = Color.rgb(165, 215, 255),
+            focused = false,
+            cornerRadiusDp = 12f,
+            rimTopAlpha = 145,
+            rimBottomAlpha = 42,
+            strokeDp = 0.9f,
+            sheenTopAlpha = 52
+        )
 
         val dropY = LayoutMetrics.dynamicSpace(context, ratio = 0.015f, minDp = 8, maxDp = 14, horizontal = false).toFloat()
         wifiBubbleTv.visibility = View.VISIBLE
@@ -637,8 +703,12 @@ class TopHeaderBar(
         val labelTv = makeText(label, 13f, Themes.getPrimaryTextColor(settings.tileColor), true)
         addView(labelTv)
         val syncVisual = {
-            background = pillBg(hasFocus(), settings.accentColor)
-            labelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+            val f = hasFocus()
+            background = pillBg(f, settings.accentColor)
+            labelTv.setTextColor(
+                if (f) Themes.getActiveGlassTextColor(settings.tileColor)
+                else Themes.getPrimaryTextColor(settings.tileColor)
+            )
         }
         syncVisual()
         settings.addStyleListener(syncVisual)
@@ -662,20 +732,7 @@ class TopHeaderBar(
         addView(iv, LayoutParams(iconSize, iconSize, Gravity.CENTER))
         val syncVisual = {
             val f = hasFocus()
-            val glass = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = f)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    LayoutMetrics.blendWithAccent(glass.first(), tint, if (f) 0.24f else 0.12f, if (f) 215 else 155),
-                    LayoutMetrics.withAlpha(glass.last(), if (f) 205 else 140)
-                )
-            ).apply {
-                shape = GradientDrawable.OVAL
-                setStroke(
-                    LayoutMetrics.dp(context, if (f) 2 else 1),
-                    if (f) tint else LayoutMetrics.withAlpha(tint, 135)
-                )
-            }
+            background = PanelSurfaceKit.glassCircleBg(context, settings.accentColor, f, settings.tileColor, tintOverride = tint)
         }
         syncVisual()
         settings.addStyleListener(syncVisual)
@@ -695,22 +752,8 @@ class TopHeaderBar(
         }
     }
 
-    private fun pillBg(focused: Boolean, accent: Int): GradientDrawable {
-        val glass = Themes.getGlassPanelColors(settings.tileColor, accent, elevated = focused)
-        return GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(
-                LayoutMetrics.withAlpha(glass.first(), if (focused) 215 else 155),
-                LayoutMetrics.withAlpha(glass.last(), if (focused) 205 else 140)
-            )
-        ).apply {
-            setStroke(
-                LayoutMetrics.dp(context, if (focused) 2 else 1),
-                if (focused) accent else LayoutMetrics.withAlpha(accent, 110)
-            )
-            cornerRadius = LayoutMetrics.dpF(context, 22f)
-        }
-    }
+    private fun pillBg(focused: Boolean, accent: Int) =
+        PanelSurfaceKit.glassPillBg(context, accent, focused, settings.tileColor)
 
     private fun makeText(value: String, size: Float, color: Int, bold: Boolean) = TextView(context).apply {
         text = value

@@ -20,7 +20,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.TextUtils
 import android.util.LruCache
@@ -35,6 +34,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.panels.PanelSurfaceKit
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 
@@ -101,7 +101,7 @@ object AppTileDesign {
             if (bmp != null && !bmp.isRecycled) return cached to false
         }
 
-        val generated = generateAutoTvBanner(ctx, pkg, iconDrawable, dominantCol)
+        val generated = generateAutoTvBanner(ctx, iconDrawable, dominantCol)
         if (generated != null) {
             autoBannerCache.put(pkg, generated)
             return generated to false
@@ -112,7 +112,6 @@ object AppTileDesign {
     // Builds a studio-quality 16:9 TV banner (320x180) separating AdaptiveIconDrawable layers cleanly with zero white stickers.
     private fun generateAutoTvBanner(
         ctx: Context,
-        pkg: String,
         iconDrawable: Drawable?,
         dominantCol: Int
     ): BitmapDrawable? {
@@ -427,11 +426,7 @@ object AppTileDesign {
                 text = badgeStr
                 textSize = 9.5f
                 gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.argb(215, 22, 28, 46))
-                    setStroke(LayoutMetrics.dp(ctx, 1), Color.argb(120, 255, 255, 255))
-                }
+                background = PanelSurfaceKit.glassCircleBg(ctx, settings.accentColor, focused = false, themeKey = settings.tileColor)
             }
             val bSize = LayoutMetrics.dp(ctx, 18)
             val m = LayoutMetrics.dp(ctx, 7)
@@ -448,11 +443,16 @@ object AppTileDesign {
             setTextColor(Color.rgb(255, 206, 72))
             gravity = Gravity.CENTER
             setPadding(LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1))
-            background = GradientDrawable().apply {
-                setColor(Color.argb(165, 12, 18, 36))
-                cornerRadius = LayoutMetrics.dpF(ctx, 999f)
-                setStroke(LayoutMetrics.dp(ctx, 1), Color.argb(110, 255, 212, 88))
-            }
+            background = PanelSurfaceKit.crystalGlassBg(
+                ctx = ctx,
+                fillColors = intArrayOf(Color.argb(105, 14, 22, 44), Color.argb(72, 8, 14, 30)),
+                accent = Color.rgb(255, 212, 88),
+                focused = false,
+                cornerRadiusDp = 999f,
+                rimTopAlpha = 175,
+                rimBottomAlpha = 68,
+                strokeDp = 0.9f
+            )
             visibility = if (isFav && !isHiddenMode) View.VISIBLE else View.GONE
         }
         val starMargin = LayoutMetrics.dp(ctx, 6)
@@ -487,32 +487,11 @@ object AppTileDesign {
                 "focus", "focus_only" -> if (focused) View.VISIBLE else View.INVISIBLE
                 else -> View.VISIBLE
             }
-            val glassCols = Themes.getGlassPanelColors(settings.tileColor, dominantCol, elevated = focused)
-            val isLight = Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)
             namePill.setTextColor(
-                if (focused && !isLight) Color.WHITE
+                if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
                 else Themes.getPrimaryTextColor(settings.tileColor)
             )
-            namePill.background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                if (focused) {
-                    intArrayOf(
-                        LayoutMetrics.blendWithAccent(glassCols.first(), dominantCol, 0.35f, 225),
-                        LayoutMetrics.blendWithAccent(glassCols.last(), settings.accentColor, 0.25f, 210)
-                    )
-                } else {
-                    intArrayOf(
-                        LayoutMetrics.withAlpha(glassCols.first(), 135),
-                        LayoutMetrics.withAlpha(glassCols.last(), 110)
-                    )
-                }
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 999f)
-                setStroke(
-                    LayoutMetrics.dp(ctx, 1),
-                    if (focused) LayoutMetrics.withAlpha(dominantCol, 220) else LayoutMetrics.withAlpha(Color.WHITE, 60)
-                )
-            }
+            namePill.background = PanelSurfaceKit.glassPillBg(ctx, dominantCol, focused, settings.tileColor)
         }
         applyPillStyle(false)
 
@@ -541,7 +520,11 @@ object AppTileDesign {
         }
 
         root.setOnFocusChangeListener { v, hasFocus ->
-            AnimationController.animateFocus(v, hasFocus, settings.motionStyle, 1.07f, 10f)
+            if (v.parent is CinemaConveyorShelf) {
+                v.elevation = if (hasFocus) LayoutMetrics.dpF(ctx, 10f) else 0f
+            } else {
+                AnimationController.animateFocus(v, hasFocus, settings.motionStyle, 1.07f, 10f)
+            }
             bannerSurface.setFocusVisualActive(hasFocus)
             applyPillStyle(hasFocus)
         }
@@ -629,32 +612,11 @@ object AppTileDesign {
                 "focus", "focus_only" -> if (focused) View.VISIBLE else View.INVISIBLE
                 else -> View.VISIBLE
             }
-            val glassCols = Themes.getGlassPanelColors(settings.tileColor, glowCol, elevated = focused)
-            val isLight = Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)
             labelTv.setTextColor(
-                if (focused && !isLight) Color.WHITE
+                if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
                 else Themes.getPrimaryTextColor(settings.tileColor)
             )
-            labelTv.background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                if (focused) {
-                    intArrayOf(
-                        LayoutMetrics.blendWithAccent(glassCols.first(), glowCol, 0.35f, 225),
-                        LayoutMetrics.blendWithAccent(glassCols.last(), settings.accentColor, 0.25f, 210)
-                    )
-                } else {
-                    intArrayOf(
-                        LayoutMetrics.withAlpha(glassCols.first(), 135),
-                        LayoutMetrics.withAlpha(glassCols.last(), 110)
-                    )
-                }
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(tile.context, 999f)
-                setStroke(
-                    LayoutMetrics.dp(tile.context, 1),
-                    if (focused) LayoutMetrics.withAlpha(glowCol, 220) else LayoutMetrics.withAlpha(Color.WHITE, 60)
-                )
-            }
+            labelTv.background = PanelSurfaceKit.glassPillBg(tile.context, glowCol, focused, settings.tileColor)
         }
         bannerSurface?.invalidate()
         tile.invalidate()

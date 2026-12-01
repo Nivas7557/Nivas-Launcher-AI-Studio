@@ -41,6 +41,7 @@ class GreetingCardDesign(
     private var fogProgress = 0f
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val topSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val airFogPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shaderMatrix = Matrix()
@@ -140,16 +141,34 @@ class GreetingCardDesign(
         }
     }
 
-    // Builds base glass gradient and soft 45-degree diagonal air-fog dissolve shader.
+    // Builds translucent crystal glass gradient, specular sheen, bevel rim, and 45-degree diagonal air-fog dissolve shader.
     private fun rebuildShaders(w: Float, h: Float) {
         bgPaint.shader = LinearGradient(
             0f, 0f, w, h,
             intArrayOf(
-                LayoutMetrics.withAlpha(accentColor, 128),
-                Color.argb(95, 22, 34, 72),
-                LayoutMetrics.withAlpha(accentColor, 65)
+                LayoutMetrics.withAlpha(accentColor, 88),
+                Color.argb(52, 22, 34, 72),
+                LayoutMetrics.withAlpha(accentColor, 42)
             ),
-            floatArrayOf(0f, 0.58f, 1f),
+            floatArrayOf(0f, 0.56f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        topSheenPaint.shader = LinearGradient(
+            0f, 0f, 0f, h * 0.55f,
+            intArrayOf(Color.argb(56, 255, 255, 255), Color.argb(16, 255, 255, 255), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.36f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        rimStrokePaint.shader = LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(
+                Color.argb(145, 255, 255, 255),
+                LayoutMetrics.withAlpha(accentColor, 115),
+                Color.argb(34, 255, 255, 255)
+            ),
+            null,
             Shader.TileMode.CLAMP
         )
 
@@ -189,12 +208,15 @@ class GreetingCardDesign(
         }
     }
 
-    // Draws the sculpted greeting background shape and subtle glass border.
+    // Draws the sculpted crystal glass greeting background, upper specular reflection, and beveled rim.
     override fun onDraw(canvas: Canvas) {
         if (width > 0 && height > 0) {
             canvas.drawPath(shapePath, bgPaint)
+            canvas.save()
+            canvas.clipPath(shapePath)
+            canvas.drawRect(0f, 0f, width.toFloat(), height * 0.55f, topSheenPaint)
+            canvas.restore()
             rimStrokePaint.strokeWidth = LayoutMetrics.dpF(context, 1f)
-            rimStrokePaint.color = LayoutMetrics.withAlpha(accentColor, 120)
             canvas.drawPath(shapePath, rimStrokePaint)
         }
         super.onDraw(canvas)

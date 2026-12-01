@@ -11,7 +11,6 @@ import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -32,6 +31,7 @@ import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.LiveBackdrop
 import shree.tvhome.core.MoodPresets
 import shree.tvhome.core.Themes
+import shree.tvhome.design.AppsShelfDesign
 import shree.tvhome.design.VectorGlyphDesign
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
@@ -66,20 +66,11 @@ object StyleCustomizePanel {
         val screenH = ctx.resources.displayMetrics.heightPixels
         val bodyBudgetH = (screenH * 0.70f).roundToInt().coerceAtLeast(LayoutMetrics.dp(ctx, 300))
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.007f, minDp = 5, maxDp = 9, horizontal = true)
-        val gapV = (bodyBudgetH * 0.014f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 4), LayoutMetrics.dp(ctx, 7))
-        val tileH = (bodyBudgetH * 0.114f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 42), LayoutMetrics.dp(ctx, 56))
-        val fullRowH = (bodyBudgetH * 0.090f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 34), LayoutMetrics.dp(ctx, 46))
+        val gapV = (bodyBudgetH * 0.012f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 4), LayoutMetrics.dp(ctx, 7))
+        val tileH = (bodyBudgetH * 0.108f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 40), LayoutMetrics.dp(ctx, 54))
         val optH = (bodyBudgetH * 0.082f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 30), LayoutMetrics.dp(ctx, 38))
 
-        var savedAccent = settings.accentColor
-        var savedAccentName = settings.accentName
-        var savedTheme = settings.tileColor
-        var savedMotion = settings.motionStyle
-        var savedScene = settings.liveWallpaperMode
-        var savedTileSize = settings.tileSize
-        var savedTileShape = settings.tileShape
-        var savedNameplate = settings.nameplateMode
-        var savedPanelWidth = settings.panelWidthPct
+        var baseline = settings.captureVisualSnapshot()
 
         val subMenuContainers = ArrayList<LinearLayout>()
         val subMenuAnimators = WeakHashMap<LinearLayout, ValueAnimator>()
@@ -89,19 +80,7 @@ object StyleCustomizePanel {
         var activeTriggerCard: View? = null
 
         val revertUncommittedIfNeeded: () -> Unit = {
-            var changed = false
-            var layoutChanged = false
-            settings.batchUpdate {
-                if (settings.accentColor != savedAccent) { settings.accentColor = savedAccent; settings.accentName = savedAccentName; changed = true }
-                if (settings.tileColor != savedTheme) { settings.tileColor = savedTheme; changed = true }
-                if (settings.motionStyle != savedMotion) { settings.motionStyle = savedMotion; changed = true }
-                if (settings.liveWallpaperMode != savedScene) { settings.liveWallpaperMode = savedScene; changed = true }
-                if (settings.tileSize != savedTileSize) { settings.tileSize = savedTileSize; layoutChanged = true }
-                if (settings.tileShape != savedTileShape) { settings.tileShape = savedTileShape; layoutChanged = true }
-                if (settings.nameplateMode != savedNameplate) { settings.nameplateMode = savedNameplate; layoutChanged = true }
-                if (settings.panelWidthPct != savedPanelWidth) { settings.panelWidthPct = savedPanelWidth; layoutChanged = true }
-            }
-            if (changed || layoutChanged) onLiveRefresh()
+            if (settings.restoreVisualSnapshot(baseline)) onLiveRefresh()
         }
 
         // Animates any expanded inline sub-menu smoothly shut using height + alpha + slight lift, reverting uncommitted preview cleanly at animation end.
@@ -242,11 +221,11 @@ object StyleCustomizePanel {
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
                 )
                 val targetH = targetBox.measuredHeight.coerceAtLeast(LayoutMetrics.dp(ctx, 52))
-                // Never initialize at 0px so Android lays out children immediately for auto-focus inside targetBox.
+                // Start with tall enough bounds so child chips lay out immediately on frame 1 for seamless auto-focus.
                 val startH = if (targetBox.visibility == View.VISIBLE && targetBox.height > 0) {
                     targetBox.height
                 } else {
-                    LayoutMetrics.dp(ctx, 18).coerceAtMost(targetH)
+                    maxOf(LayoutMetrics.dp(ctx, 44), (targetH * 0.45f).toInt()).coerceAtMost(targetH)
                 }
 
                 targetBox.layoutParams?.let { lp ->
@@ -347,6 +326,8 @@ object StyleCustomizePanel {
         val shapeSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
         val nameplateSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
         val widthSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
+        val focusPosSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
+        val appsPathSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
         val motionSubMenu = InlineStyleSubMenus.createContainer(ctx, settings).also { subMenuContainers.add(it) }
 
         lateinit var moodCard: LinearLayout
@@ -357,6 +338,9 @@ object StyleCustomizePanel {
         lateinit var shapeCard: LinearLayout
         lateinit var nameplateCard: LinearLayout
         lateinit var widthCard: LinearLayout
+        lateinit var focusPosCard: LinearLayout
+        lateinit var appsPathCard: LinearLayout
+        lateinit var hiddenCard: LinearLayout
         lateinit var clockCard: LinearLayout
         lateinit var motionCard: LinearLayout
         lateinit var profileCard: LinearLayout
@@ -369,6 +353,8 @@ object StyleCustomizePanel {
         lateinit var findSavedShape: () -> View?
         lateinit var findSavedNameplate: () -> View?
         lateinit var findSavedWidth: () -> View?
+        lateinit var findSavedFocusPos: () -> View?
+        lateinit var findSavedAppsPath: () -> View?
         lateinit var findSavedMotion: () -> View?
 
         moodCard = makeCompactTile(
@@ -402,11 +388,7 @@ object StyleCustomizePanel {
             settings = settings,
             gapH = gapH,
             onCommitBaseline = {
-                savedTheme = settings.tileColor
-                savedAccent = settings.accentColor
-                savedAccentName = settings.accentName
-                savedMotion = settings.motionStyle
-                savedScene = settings.liveWallpaperMode
+                baseline = settings.captureVisualSnapshot()
             },
             onLiveRefresh = onLiveRefresh,
             onCommitClose = {
@@ -435,10 +417,10 @@ object StyleCustomizePanel {
 
         val (syncOrbs, paletteLookup) = InlineStyleSubMenus.populatePaletteOrbs(
             ctx, paletteSubMenu, settings, optH, gapH,
-            getCommittedTheme = { savedTheme },
+            getCommittedTheme = { baseline.tileColor },
             onLiveRefresh = onLiveRefresh,
             onCommit = { key ->
-                savedTheme = key
+                baseline.tileColor = key
                 collapseSubMenu(paletteSubMenu, false, false)
                 paletteCard.requestFocus()
             }
@@ -448,10 +430,11 @@ object StyleCustomizePanel {
 
         val (syncSwatches, accentLookup) = InlineStyleSubMenus.populateAccentSwatches(
             ctx, accentSubMenu, settings, optH, gapH,
-            getCommittedColor = { savedAccent },
+            getCommittedColor = { baseline.accentColor },
             onLiveRefresh = onLiveRefresh,
             onCommit = { col, lbl ->
-                savedAccent = col; savedAccentName = lbl
+                baseline.accentColor = col
+                baseline.accentName = lbl
                 collapseSubMenu(accentSubMenu, false, false)
                 accentCard.requestFocus()
             }
@@ -481,10 +464,10 @@ object StyleCustomizePanel {
         findSavedSize = InlineStyleSubMenus.populateOptionChips(
             ctx, sizeSubMenu, settings, Themes.TILE_SIZES.map { it.key to it.label },
             optH = optH, gapH = gapH,
-            getCommitted = { savedTileSize }, getCurrent = { settings.tileSize },
+            getCommitted = { baseline.tileSize }, getCurrent = { settings.tileSize },
             onPreview = { settings.tileSize = it; onLiveRefresh() },
             onCommit = {
-                savedTileSize = it; settings.tileSize = it; onLiveRefresh()
+                baseline.tileSize = it; settings.tileSize = it; onLiveRefresh()
                 collapseSubMenu(sizeSubMenu, false, false); sizeCard.requestFocus()
             }
         )
@@ -493,10 +476,10 @@ object StyleCustomizePanel {
         findSavedShape = InlineStyleSubMenus.populateOptionChips(
             ctx, shapeSubMenu, settings, Themes.TILE_SHAPES.map { spec -> spec.key to spec.label },
             optH = optH, gapH = gapH,
-            getCommitted = { savedTileShape }, getCurrent = { settings.tileShape },
+            getCommitted = { baseline.tileShape }, getCurrent = { settings.tileShape },
             onPreview = { settings.tileShape = it; onLiveRefresh() },
             onCommit = {
-                savedTileShape = it; settings.tileShape = it; onLiveRefresh()
+                baseline.tileShape = it; settings.tileShape = it; onLiveRefresh()
                 collapseSubMenu(shapeSubMenu, false, false); shapeCard.requestFocus()
             }
         )
@@ -507,24 +490,24 @@ object StyleCustomizePanel {
             { Themes.NAMEPLATE_MODES.find { it.key == settings.nameplateMode }?.label ?: Themes.NAMEPLATE_MODES.first().label },
             isExpandable = true,
             syncRegistry = rowSyncCallbacks
-        ) { openSubMenuWithFocus(nameplateSubMenu, nameplateCard, findSavedNameplate, clockCard) }
+        ) { openSubMenuWithFocus(nameplateSubMenu, nameplateCard, findSavedNameplate, focusPosCard) }
 
         widthCard = makeCompactTile(
             ctx, settings, "panel", "Panel Width",
             { "${settings.panelWidthPct}%" },
             isExpandable = true,
             syncRegistry = rowSyncCallbacks
-        ) { openSubMenuWithFocus(widthSubMenu, widthCard, findSavedWidth, motionCard) }
+        ) { openSubMenuWithFocus(widthSubMenu, widthCard, findSavedWidth, appsPathCard) }
 
         addTwoColRow(nameplateCard, widthCard)
 
         findSavedNameplate = InlineStyleSubMenus.populateOptionChips(
             ctx, nameplateSubMenu, settings, Themes.NAMEPLATE_MODES.map { it.key to it.label },
             optH = optH, gapH = gapH,
-            getCommitted = { savedNameplate }, getCurrent = { settings.nameplateMode },
+            getCommitted = { baseline.nameplateMode }, getCurrent = { settings.nameplateMode },
             onPreview = { settings.nameplateMode = it; onLiveRefresh() },
             onCommit = {
-                savedNameplate = it; settings.nameplateMode = it; onLiveRefresh()
+                baseline.nameplateMode = it; settings.nameplateMode = it; onLiveRefresh()
                 collapseSubMenu(nameplateSubMenu, false, false); nameplateCard.requestFocus()
             }
         )
@@ -533,15 +516,76 @@ object StyleCustomizePanel {
         findSavedWidth = InlineStyleSubMenus.populateOptionChips(
             ctx, widthSubMenu, settings, Themes.PANEL_WIDTH_OPTIONS.map { it.toString() to "$it%" },
             optH = optH, gapH = gapH,
-            getCommitted = { savedPanelWidth.toString() }, getCurrent = { settings.panelWidthPct.toString() },
-            onPreview = { settings.panelWidthPct = it.toIntOrNull() ?: savedPanelWidth; onLiveRefresh() },
+            getCommitted = { baseline.panelWidthPct.toString() }, getCurrent = { settings.panelWidthPct.toString() },
+            onPreview = { settings.panelWidthPct = it.toIntOrNull() ?: baseline.panelWidthPct; onLiveRefresh() },
             onCommit = {
-                val v = it.toIntOrNull() ?: savedPanelWidth
-                savedPanelWidth = v; settings.panelWidthPct = v; onLiveRefresh()
+                val v = it.toIntOrNull() ?: baseline.panelWidthPct
+                baseline.panelWidthPct = v; settings.panelWidthPct = v; onLiveRefresh()
                 collapseSubMenu(widthSubMenu, false, false); widthCard.requestFocus()
             }
         )
         addSubMenuSlot(widthSubMenu)
+
+        focusPosCard = makeCompactTile(
+            ctx, settings, "focus_cell", "Focus Cell",
+            {
+                val cols = AppsShelfDesign.getCurrentColumnCount(ctx, settings)
+                Themes.getFocusPositionSpec(settings.focusPosition).dynamicShortBadge(cols)
+            },
+            isExpandable = true,
+            syncRegistry = rowSyncCallbacks
+        ) { openSubMenuWithFocus(focusPosSubMenu, focusPosCard, findSavedFocusPos, hiddenCard) }
+
+        appsPathCard = makeCompactTile(
+            ctx, settings, "path", "Apps Path",
+            { Themes.getAppsPathSpec(settings.appsPathMode).label },
+            isExpandable = true,
+            syncRegistry = rowSyncCallbacks
+        ) { openSubMenuWithFocus(appsPathSubMenu, appsPathCard, findSavedAppsPath, hiddenCard) }
+
+        addTwoColRow(focusPosCard, appsPathCard)
+
+        findSavedFocusPos = InlineStyleSubMenus.populateOptionChips(
+            ctx, focusPosSubMenu, settings,
+            Themes.FOCUS_CELL_POSITIONS.map { it.key to it.label },
+            optH = optH, gapH = gapH,
+            getCommitted = { baseline.focusPosition }, getCurrent = { settings.focusPosition },
+            onPreview = { settings.focusPosition = it; onLiveRefresh() },
+            onCommit = {
+                baseline.focusPosition = it; settings.focusPosition = it; onLiveRefresh()
+                collapseSubMenu(focusPosSubMenu, false, false); focusPosCard.requestFocus()
+            },
+            getDynamicLabel = { key ->
+                val cols = AppsShelfDesign.getCurrentColumnCount(ctx, settings)
+                Themes.getFocusPositionSpec(key).dynamicLabel(cols)
+            },
+            syncRegistry = rowSyncCallbacks
+        )
+        addSubMenuSlot(focusPosSubMenu)
+
+        findSavedAppsPath = InlineStyleSubMenus.populateOptionChips(
+            ctx, appsPathSubMenu, settings,
+            Themes.APPS_PATH_MODES.map { it.key to it.label },
+            optH = optH, gapH = gapH,
+            getCommitted = { baseline.appsPathMode }, getCurrent = { settings.appsPathMode },
+            onPreview = { settings.appsPathMode = it; onLiveRefresh() },
+            onCommit = {
+                baseline.appsPathMode = it; settings.appsPathMode = it; onLiveRefresh()
+                collapseSubMenu(appsPathSubMenu, false, false); appsPathCard.requestFocus()
+            }
+        )
+        addSubMenuSlot(appsPathSubMenu)
+
+        hiddenCard = makeCompactTile(
+            ctx, settings, "eye", "Hidden Apps",
+            { "${settings.getHiddenApps().size} Hidden" },
+            isExpandable = false,
+            syncRegistry = rowSyncCallbacks
+        ) {
+            onCloseDrawer()
+            onOpenHidden()
+        }
+        panel.addView(hiddenCard, LinearLayout.LayoutParams(-1, tileH).apply { bottomMargin = gapV })
 
         // Priority 3: CLOCK, MOTION & PROFILE
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "CLOCK, MOTION & PROFILE")
@@ -564,10 +608,10 @@ object StyleCustomizePanel {
 
         val (syncMotion, motionLookup) = InlineStyleSubMenus.populateMotionOptions(
             ctx, motionSubMenu, settings, optH, gapH,
-            getCommittedMotion = { savedMotion },
+            getCommittedMotion = { baseline.motionStyle },
             onLiveRefresh = onLiveRefresh,
             onCommit = { key ->
-                savedMotion = key
+                baseline.motionStyle = key
                 collapseSubMenu(motionSubMenu, false, false)
                 motionCard.requestFocus()
             }
@@ -599,16 +643,6 @@ object StyleCustomizePanel {
 
         addTwoColRow(profileCard, greetingCard)
 
-        val hiddenFullRow = makeFullActionRow(
-            ctx, settings, "eye", "Hidden Apps",
-            { "${settings.getHiddenApps().size} Hidden" },
-            rowSyncCallbacks
-        ) {
-            onCloseDrawer()
-            onOpenHidden()
-        }
-        panel.addView(hiddenFullRow, LinearLayout.LayoutParams(-1, fullRowH).apply { bottomMargin = gapV })
-
         val unifiedStyleListener: () -> Unit = {
             rowSyncCallbacks.forEach { it() }
             syncMoodCards()
@@ -631,18 +665,15 @@ object StyleCustomizePanel {
 
         return PanelSurfaceKit.PanelLifecycle(
             onActivated = {
-                // Keep baselines synced with committed external subpanel updates (e.g. Wallpaper / Clock subpanels).
-                savedScene = settings.liveWallpaperMode
-                savedTheme = settings.tileColor
-                savedAccent = settings.accentColor
-                savedAccentName = settings.accentName
-                savedMotion = settings.motionStyle
+                // Keep snapshot baseline synced with committed external subpanel updates (e.g. Wallpaper / Clock subpanels).
+                baseline = settings.captureVisualSnapshot()
                 unifiedStyleListener()
             },
             onDeactivated = {
                 val openBox = activeExpandedMenu
                 if (openBox != null) collapseSubMenu(openBox, true, true)
-            }
+            },
+            findPreferredFocus = { moodCard }
         )
     }
 
@@ -655,6 +686,8 @@ object StyleCustomizePanel {
         "shapes" -> PanelSurfaceKit.IconBadgeStyle("shapes", Color.rgb(255, 132, 188), Color.rgb(172, 98, 255))
         "tag" -> PanelSurfaceKit.IconBadgeStyle("tag", Color.rgb(255, 198, 72), Color.rgb(255, 112, 122))
         "panel" -> PanelSurfaceKit.IconBadgeStyle("panel", Color.rgb(188, 128, 255), Color.rgb(92, 198, 255))
+        "focus_cell" -> PanelSurfaceKit.IconBadgeStyle("tv", Color.rgb(72, 224, 245), Color.rgb(168, 128, 255))
+        "path" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(112, 245, 192), Color.rgb(72, 196, 255))
         "clock" -> PanelSurfaceKit.IconBadgeStyle("clock", Color.rgb(188, 128, 255), Color.rgb(255, 118, 182))
         "bolt" -> PanelSurfaceKit.IconBadgeStyle("bolt", Color.rgb(92, 238, 198), Color.rgb(78, 168, 255))
         "user" -> PanelSurfaceKit.IconBadgeStyle("user", Color.rgb(78, 212, 255), Color.rgb(162, 128, 255))
@@ -663,19 +696,10 @@ object StyleCustomizePanel {
         else -> PanelSurfaceKit.resolveIconBadgeStyle(icon, accent)
     }
 
-    private fun makeBadgeView(ctx: Context, style: PanelSurfaceKit.IconBadgeStyle, sizeDp: Int = 22, glyphDp: Int = 13): FrameLayout {
+    private fun makeBadgeView(ctx: Context, style: PanelSurfaceKit.IconBadgeStyle, glyphDp: Int = 13): FrameLayout {
         val gSize = LayoutMetrics.dp(ctx, glyphDp)
         return FrameLayout(ctx).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    LayoutMetrics.withAlpha(style.primary, 68),
-                    LayoutMetrics.withAlpha(style.secondary, 36)
-                )
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 8f)
-                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(style.primary, 150))
-            }
+            background = PanelSurfaceKit.glassBadgeBg(ctx, style.primary, style.secondary, cornerRadiusDp = 8f)
             addView(
                 VectorGlyphDesign(ctx, style.glyphKey, style.primary, style.secondary),
                 FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER)
@@ -703,7 +727,7 @@ object StyleCustomizePanel {
         isClickable = true
 
         val badgeStyle = resolveStudioBadge(icon, settings.accentColor)
-        val badgeView = makeBadgeView(ctx, badgeStyle, sizeDp = 20, glyphDp = 12)
+        val badgeView = makeBadgeView(ctx, badgeStyle, glyphDp = 12)
 
         val valPill = TextView(ctx).apply {
             text = getValueLabel()
@@ -743,18 +767,32 @@ object StyleCustomizePanel {
         }
 
         val syncVisuals = {
-            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, hasFocus(), settings.tileColor)
+            val focused = hasFocus()
+            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, focused, settings.tileColor)
             val surfaceColors = Themes.getTheme(settings.tileColor).normalColors
             val isLight = Themes.isLightSurface(surfaceColors)
-            titleTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+            titleTv.setTextColor(
+                if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
+                else Themes.getPrimaryTextColor(settings.tileColor)
+            )
             valPill.text = getValueLabel()
             val accentCol = if (isLight) Themes.getAdaptiveTextColor(surfaceColors, true) else badgeStyle.primary
-            valPill.setTextColor(if (hasFocus()) Color.WHITE else accentCol)
-            valPill.background = GradientDrawable().apply {
-                setColor(LayoutMetrics.withAlpha(badgeStyle.primary, if (hasFocus()) 74 else 34))
-                cornerRadius = LayoutMetrics.dpF(ctx, 999f)
-            }
-            arrowTv.setTextColor(if (hasFocus()) Color.WHITE else accentCol)
+            val activeTextCol = Themes.getActiveGlassTextColor(settings.tileColor)
+            valPill.setTextColor(if (focused) activeTextCol else accentCol)
+            valPill.background = PanelSurfaceKit.crystalGlassBg(
+                ctx = ctx,
+                fillColors = intArrayOf(
+                    LayoutMetrics.withAlpha(badgeStyle.primary, if (focused) 86 else 42),
+                    LayoutMetrics.withAlpha(badgeStyle.secondary, if (focused) 48 else 22)
+                ),
+                accent = badgeStyle.primary,
+                focused = focused,
+                cornerRadiusDp = 999f,
+                strokeDp = if (focused) 1.0f else 0.7f,
+                sheenTopAlpha = if (focused) 56 else 32,
+                diagonalSheenAlpha = 12
+            )
+            arrowTv.setTextColor(if (focused) activeTextCol else accentCol)
         }
         syncVisuals()
         syncRegistry.add(syncVisuals)
@@ -771,77 +809,6 @@ object StyleCustomizePanel {
         addView(titleTv, LinearLayout.LayoutParams(-1, -2))
     }
 
-    private fun makeFullActionRow(
-        ctx: Context,
-        settings: AppSettings,
-        icon: String,
-        title: String,
-        getValueLabel: () -> String,
-        syncRegistry: MutableList<() -> Unit>,
-        onClick: (View) -> Unit
-    ) = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        val padH = LayoutMetrics.dynamicSpace(ctx, 0.009f, 9, 12, true)
-        val padV = LayoutMetrics.dynamicSpace(ctx, 0.004f, 4, 6, false)
-        setPadding(padH, padV, padH, padV)
-        isFocusable = true
-        isClickable = true
-
-        val badgeStyle = resolveStudioBadge(icon, settings.accentColor)
-        val badgeView = makeBadgeView(ctx, badgeStyle, sizeDp = 22, glyphDp = 13).apply {
-            layoutParams = LinearLayout.LayoutParams(LayoutMetrics.dp(ctx, 22), LayoutMetrics.dp(ctx, 22)).apply {
-                rightMargin = LayoutMetrics.dp(ctx, 9)
-            }
-        }
-        val titleTv = TextView(ctx).apply {
-            text = title
-            textSize = 9.8f
-            typeface = Typeface.DEFAULT_BOLD
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val valPill = TextView(ctx).apply {
-            text = getValueLabel()
-            textSize = 8.0f
-            typeface = Typeface.DEFAULT_BOLD
-            isSingleLine = true
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(LayoutMetrics.dp(ctx, 8), LayoutMetrics.dp(ctx, 2), LayoutMetrics.dp(ctx, 8), LayoutMetrics.dp(ctx, 2))
-        }
-        val arrowTv = TextView(ctx).apply {
-            text = "›"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-
-        val syncColors = {
-            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, hasFocus(), settings.tileColor)
-            val surfaceColors = Themes.getTheme(settings.tileColor).normalColors
-            val isLight = Themes.isLightSurface(surfaceColors)
-            titleTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
-            valPill.text = getValueLabel()
-            val accentCol = if (isLight) Themes.getAdaptiveTextColor(surfaceColors, true) else badgeStyle.primary
-            valPill.setTextColor(if (hasFocus()) Color.WHITE else accentCol)
-            valPill.background = GradientDrawable().apply {
-                setColor(LayoutMetrics.withAlpha(badgeStyle.primary, if (hasFocus()) 74 else 34))
-                cornerRadius = LayoutMetrics.dpF(ctx, 999f)
-            }
-            arrowTv.setTextColor(if (hasFocus()) Color.WHITE else accentCol)
-        }
-        syncColors()
-        syncRegistry.add(syncColors)
-        setOnFocusChangeListener { v, f ->
-            AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
-            syncColors()
-        }
-        setOnClickListener { v -> onClick(v) }
-        addView(badgeView)
-        addView(titleTv, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = LayoutMetrics.dp(ctx, 8) })
-        addView(valPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = LayoutMetrics.dp(ctx, 7) })
-        addView(arrowTv)
-    }
-
     // Opens the Greeting & Typography Studio dialog and refreshes rows cleanly in-place without rebuilding panel views.
     private fun showGreetingDialog(ctx: Context, settings: AppSettings, onLiveRefresh: () -> Unit, onRefreshSubtitles: () -> Unit) {
         val dialog = Dialog(ctx).apply { requestWindowFeature(Window.FEATURE_NO_TITLE) }
@@ -850,7 +817,6 @@ object StyleCustomizePanel {
         val gap = LayoutMetrics.dynamicSpace(ctx, 0.010f, 6, 12, false)
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
         val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-        val panelColors = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
 
         var selectedStyle = settings.greetingStyle
         var selectedFont = settings.greetingFont
@@ -858,13 +824,14 @@ object StyleCustomizePanel {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                panelColors
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 24f)
-                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(settings.accentColor, 175))
-            }
+            background = PanelSurfaceKit.glassContainerBg(
+                ctx = ctx,
+                themeKey = settings.tileColor,
+                accent = settings.accentColor,
+                cornerRadiusDp = 24f,
+                elevated = true,
+                dialogStrong = true
+            )
         }
 
         box.addView(TextView(ctx).apply {
@@ -878,18 +845,9 @@ object StyleCustomizePanel {
         val previewTv = TextView(ctx).apply {
             textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(primaryCol)
+            setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
             setPadding(padH, padV / 2, padH, padV / 2)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(
-                    LayoutMetrics.blendWithAccent(panelColors.first(), settings.accentColor, 0.16f, 200),
-                    LayoutMetrics.withAlpha(panelColors.last(), 185)
-                )
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 999f)
-                setStroke(LayoutMetrics.dp(ctx, 1), settings.accentColor)
-            }
+            background = PanelSurfaceKit.glassPillBg(ctx, settings.accentColor, focused = true, themeKey = settings.tileColor)
         }
         box.addView(previewTv, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
 
@@ -901,11 +859,7 @@ object StyleCustomizePanel {
             setHintTextColor(secondaryCol)
             setPadding(padH / 2, padV / 2, padH / 2, padV / 2)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            background = GradientDrawable().apply {
-                setColor(LayoutMetrics.withAlpha(primaryCol, 28))
-                cornerRadius = LayoutMetrics.dpF(ctx, 12f)
-                setStroke(LayoutMetrics.dp(ctx, 1), settings.accentColor)
-            }
+            background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
         }
 
         val updateLivePreview = {
@@ -927,7 +881,7 @@ object StyleCustomizePanel {
         val chipPadH = LayoutMetrics.dp(ctx, 6)
         val chipPadV = LayoutMetrics.dp(ctx, 8)
 
-        val activeChipText = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeChipText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         Themes.GREETING_STYLES.forEachIndexed { idx, spec ->
             val chip = TextView(ctx).apply {
                 text = spec.label
@@ -1018,7 +972,7 @@ object StyleCustomizePanel {
     }
 
     private fun makeDialogBtn(ctx: Context, settings: AppSettings, label: String, highlight: Boolean, onClick: () -> Unit) = TextView(ctx).apply {
-        val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
         text = label
         textSize = 10.5f

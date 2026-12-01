@@ -15,12 +15,10 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.ScanResult
-import android.net.wifi.WifiConfiguration
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
@@ -83,7 +81,7 @@ object WifiPanel {
         val infoCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
         val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-        val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
 
         val titleTv = TextView(ctx).apply {
             text = initialSnap.transportLabel
@@ -108,14 +106,20 @@ object WifiPanel {
             text = if (initialWifiOn) "ON" else if (initialSnap.isEthernet) "LAN" else "OFF"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (initialWifiOn || initialSnap.isEthernet) Color.WHITE else primaryCol)
+            val isOn = initialWifiOn || initialSnap.isEthernet
+            setTextColor(if (isOn) Color.WHITE else primaryCol)
             setPadding(dp(ctx, 12), dp(ctx, 5), dp(ctx, 12), dp(ctx, 5))
-            background = GradientDrawable().apply {
-                setColor(
-                    if (initialWifiOn || initialSnap.isEthernet) Color.rgb(34, 185, 110)
-                    else LayoutMetrics.withAlpha(primaryCol, 38)
+            background = if (isOn) {
+                PanelSurfaceKit.crystalGlassBg(
+                    ctx = ctx,
+                    fillColors = intArrayOf(Color.argb(135, 34, 185, 110), Color.argb(95, 22, 145, 86)),
+                    accent = Color.rgb(46, 232, 138),
+                    focused = true,
+                    cornerRadiusDp = 14f,
+                    strokeDp = 0.9f
                 )
-                cornerRadius = LayoutMetrics.dpF(ctx, 14f)
+            } else {
+                PanelSurfaceKit.glassPillBg(ctx, settings.accentColor, focused = false, themeKey = settings.tileColor)
             }
         }
         statusCard.addView(togglePill)
@@ -227,13 +231,19 @@ object WifiPanel {
                 snap.isEthernet -> "LAN"
                 else -> "OFF"
             }
-            togglePill.setTextColor(if (curWifiOn || snap.isEthernet) Color.WHITE else primaryCol)
-            togglePill.background = GradientDrawable().apply {
-                setColor(
-                    if (curWifiOn || snap.isEthernet) Color.rgb(34, 185, 110)
-                    else LayoutMetrics.withAlpha(primaryCol, 38)
+            val isOn = curWifiOn || snap.isEthernet
+            togglePill.setTextColor(if (isOn) Color.WHITE else primaryCol)
+            togglePill.background = if (isOn) {
+                PanelSurfaceKit.crystalGlassBg(
+                    ctx = ctx,
+                    fillColors = intArrayOf(Color.argb(135, 34, 185, 110), Color.argb(95, 22, 145, 86)),
+                    accent = Color.rgb(46, 232, 138),
+                    focused = true,
+                    cornerRadiusDp = 14f,
+                    strokeDp = 0.9f
                 )
-                cornerRadius = LayoutMetrics.dpF(ctx, 14f)
+            } else {
+                PanelSurfaceKit.glassPillBg(ctx, settings.accentColor, focused = false, themeKey = settings.tileColor)
             }
 
             if (snap.connected) {
@@ -421,7 +431,13 @@ object WifiPanel {
             }
         })
 
-        return PanelSurfaceKit.PanelLifecycle(onActivated = renderDynamicWifiContent)
+        return PanelSurfaceKit.PanelLifecycle(
+            onActivated = renderDynamicWifiContent,
+            findPreferredFocus = {
+                rowPool.values.firstOrNull { it.isCurrent && it.root.isShown }?.root
+                    ?: if (permBtn.visibility == View.VISIBLE) permBtn else statusCard
+            }
+        )
     }
 
     private fun formatStatusSubtitle(snap: DeviceSpecs.NetworkSnapshot, wifiOn: Boolean): String {
@@ -486,13 +502,14 @@ object WifiPanel {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ctx, 22), dp(ctx, 18), dp(ctx, 22), dp(ctx, 18))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 22f)
-                setStroke(dp(ctx, 1), LayoutMetrics.withAlpha(settings.accentColor, 175))
-            }
+            background = PanelSurfaceKit.glassContainerBg(
+                ctx = ctx,
+                themeKey = settings.tileColor,
+                accent = settings.accentColor,
+                cornerRadiusDp = 22f,
+                elevated = true,
+                dialogStrong = true
+            )
         }
 
         box.addView(TextView(ctx).apply {
@@ -510,11 +527,7 @@ object WifiPanel {
             setHintTextColor(secondaryCol)
             setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            background = GradientDrawable().apply {
-                setColor(LayoutMetrics.withAlpha(primaryCol, 28))
-                cornerRadius = LayoutMetrics.dpF(ctx, 12f)
-                setStroke(dp(ctx, 1), settings.accentColor)
-            }
+            background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
         }
         val inputW = LayoutMetrics.dynamicSpace(ctx, ratio = 0.28f, minDp = 220, maxDp = 340, horizontal = true)
         box.addView(passInput, LinearLayout.LayoutParams(inputW, -2))
@@ -552,10 +565,10 @@ object WifiPanel {
             val cm = ctx.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             cm?.requestNetwork(req, ConnectivityManager.NetworkCallback())
         } else if (wm != null) {
-            val conf = WifiConfiguration().apply {
+            val conf = android.net.wifi.WifiConfiguration().apply {
                 SSID = "\"$ssid\""
                 if (pwd.isNotEmpty()) preSharedKey = "\"$pwd\""
-                else allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE)
+                else allowedKeyManagement.set(android.net.wifi.WifiConfiguration.KeyMgmt.NONE)
             }
             val netId = wm.addNetwork(conf)
             if (netId != -1) {
@@ -569,7 +582,7 @@ object WifiPanel {
 
     private fun makeGlassBtn(ctx: Context, settings: AppSettings, label: String, onClick: () -> Unit) = TextView(ctx).apply {
         val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
-        val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         text = label
         textSize = 9.5f
         typeface = Typeface.DEFAULT_BOLD

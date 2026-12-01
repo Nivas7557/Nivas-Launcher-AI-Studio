@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.Settings
 import android.view.Gravity
@@ -23,6 +22,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.panels.PanelSurfaceKit
 
 object AppMenuDialogDesign {
     // Opens the contextual glass modal for any visible or hidden app tile.
@@ -48,17 +48,17 @@ object AppMenuDialogDesign {
         val gap = LayoutMetrics.dynamicSpace(ctx, 0.010f, 6, 12, false)
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
         val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-        val panelColors = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                panelColors
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 26f)
-                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(settings.accentColor, 175))
-            }
+            background = PanelSurfaceKit.glassContainerBg(
+                ctx = ctx,
+                themeKey = settings.tileColor,
+                accent = settings.accentColor,
+                cornerRadiusDp = 26f,
+                elevated = true,
+                dialogStrong = true
+            )
         }
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -104,10 +104,7 @@ object AppMenuDialogDesign {
                     textSize = 14f
                     gravity = Gravity.CENTER
                     setTextColor(tint)
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(LayoutMetrics.withAlpha(tint, 48))
-                    }
+                    background = PanelSurfaceKit.glassBadgeBg(ctx, tint, tint, cornerRadiusDp = 999f, isOval = true)
                 }
                 val titleTv = TextView(ctx).apply {
                     text = title
@@ -122,26 +119,19 @@ object AppMenuDialogDesign {
                 }
                 val syncCardBg = {
                     val focused = hasFocus()
-                    val cardColors = if (focused) {
-                        intArrayOf(
-                            LayoutMetrics.blendWithAccent(panelColors.first(), tint, 0.34f, 235),
-                            LayoutMetrics.blendWithAccent(panelColors.last(), tint, 0.24f, 225)
-                        )
-                    } else {
-                        intArrayOf(
-                            LayoutMetrics.blendWithAccent(panelColors.first(), settings.accentColor, 0.12f, 195),
-                            LayoutMetrics.withAlpha(panelColors.last(), 175)
-                        )
-                    }
-                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR, cardColors).apply {
-                        cornerRadius = LayoutMetrics.dpF(ctx, 18f)
-                        setStroke(
-                            LayoutMetrics.dp(ctx, if (focused) 2 else 1),
-                            if (focused) tint else LayoutMetrics.withAlpha(settings.accentColor, 105)
-                        )
-                    }
-                    titleTv.setTextColor(primaryCol)
-                    subTv.setTextColor(secondaryCol)
+                    background = PanelSurfaceKit.glassCardBg(
+                        ctx = ctx,
+                        accent = tint,
+                        active = focused,
+                        themeKey = settings.tileColor,
+                        cornerRadiusDp = 18f
+                    )
+                    titleTv.setTextColor(
+                        if (focused) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false) else primaryCol
+                    )
+                    subTv.setTextColor(
+                        if (focused) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true) else secondaryCol
+                    )
                 }
                 syncCardBg()
                 setOnFocusChangeListener { v, f ->
@@ -226,10 +216,13 @@ object AppMenuDialogDesign {
             textSize = 11f
             setTextColor(primaryCol)
             setPadding(padH / 2, padV / 2, padH / 2, padV / 2)
-            background = GradientDrawable().apply {
-                setColor(LayoutMetrics.withAlpha(primaryCol, 28))
-                cornerRadius = LayoutMetrics.dpF(ctx, 14f)
-            }
+            background = PanelSurfaceKit.glassCardBg(
+                ctx = ctx,
+                accent = settings.accentColor,
+                active = false,
+                themeKey = settings.tileColor,
+                cornerRadiusDp = 14f
+            )
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
         infoSheet.addView(
             makeActionCard("🚫", "Disable / App Settings", "Manage permissions, storage or disable", Color.rgb(255, 185, 85)) {

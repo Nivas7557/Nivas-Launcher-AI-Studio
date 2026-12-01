@@ -11,11 +11,25 @@ import android.view.ViewGroup
 import android.view.ViewParent
 import android.widget.SeekBar
 import shree.tvhome.panels.InlineStyleSubMenus
+import shree.tvhome.panels.PanelSurfaceKit
 import java.lang.ref.WeakReference
 
 object FocusRouter {
 
     private var lastTopBarFocusedView: WeakReference<View>? = null
+
+    // Finds the first visible, enabled focusable child marked as the active/saved preferred option dynamically.
+    fun findPreferredFocus(root: View): View? {
+        if (root.visibility != View.VISIBLE || !root.isEnabled) return null
+        if (root.isFocusable && PanelSurfaceKit.isPreferredFocusCandidate(root)) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findPreferredFocus(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
 
     // Finds the first visible, enabled focusable child inside any container dynamically.
     fun findFirstFocusable(root: View): View? {
@@ -107,9 +121,11 @@ object FocusRouter {
 
         if (event.action != KeyEvent.ACTION_DOWN) return false
 
-        // Entering drawer from topNavBar on DPAD_DOWN works automatically for every panel.
+        // Entering drawer from topNavBar on DPAD_DOWN lands on the preferred active option (or first focusable) automatically.
         if (!inDrawer && direction == View.FOCUS_DOWN) {
-            val target = (activePanel?.let { findFirstFocusable(it) }) ?: findFirstFocusable(drawerLayout)
+            val target = (activePanel?.let { findPreferredFocus(it) ?: findFirstFocusable(it) })
+                ?: findPreferredFocus(drawerLayout)
+                ?: findFirstFocusable(drawerLayout)
             if (target != null) {
                 target.requestFocus()
                 return true

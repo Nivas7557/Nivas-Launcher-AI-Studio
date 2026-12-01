@@ -6,7 +6,6 @@ package shree.tvhome.panels
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -48,6 +47,7 @@ object WallpaperPanel {
                 val isSel = !currentHasCustom && currentSelectedMode == key
                 card.background = cardBg(ctx, card.hasFocus(), isSel, colors, settings.accentColor)
                 card.findViewWithTag<View>("sel_check")?.visibility = if (isSel) View.VISIBLE else View.GONE
+                PanelSurfaceKit.markPreferredFocus(card, isSel)
             }
         }
 
@@ -222,7 +222,7 @@ object WallpaperPanel {
             auraCard.background = cardBg(ctx, auraCard.hasFocus(), auraOn, auraCardColors, settings.accentColor)
 
             val normalText = Themes.getPrimaryTextColor(settings.tileColor)
-            val activeText = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+            val activeText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
             val scaleMode = settings.wpScaleMode
             fitFillPills.forEachIndexed { i, tv ->
                 val sel = (i == 0 && scaleMode == "fit") || (i == 1 && scaleMode == "width")
@@ -233,7 +233,7 @@ object WallpaperPanel {
         }
         syncPhotoSection()
 
-        val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val donePill = TextView(ctx).apply {
             text = "✓  Apply & Back"
             textSize = 11f
@@ -283,6 +283,11 @@ object WallpaperPanel {
             },
             onDeactivated = {
                 revertUncommittedIfNeeded()
+            },
+            findPreferredFocus = {
+                if (currentHasCustom) pickCard
+                else selectableCards.find { it.first == currentSelectedMode }?.second
+                    ?: selectableCards.firstOrNull()?.second
             }
         )
     }
@@ -318,16 +323,7 @@ object WallpaperPanel {
         val glyphSize = (badgeSize * 0.56f).toInt().coerceAtLeast(LayoutMetrics.dp(ctx, 13))
         val badgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(glyphKey, settings.accentColor)
         val iconBadge = FrameLayout(ctx).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    LayoutMetrics.withAlpha(badgeStyle.primary, 68),
-                    LayoutMetrics.withAlpha(badgeStyle.secondary, 44)
-                )
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 9f)
-                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(badgeStyle.primary, 135))
-            }
+            background = PanelSurfaceKit.glassBadgeBg(ctx, badgeStyle.primary, badgeStyle.secondary, cornerRadiusDp = 9f)
             addView(
                 VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary).apply {
                     tag = "card_glyph"
@@ -382,7 +378,7 @@ object WallpaperPanel {
             clipToPadding = false
         }
         val normalText = Themes.getPrimaryTextColor(settings.tileColor)
-        val activeText = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val created = ArrayList<TextView>(labels.size)
         labels.forEachIndexed { i, txt ->
             val pill = TextView(ctx).apply {
@@ -412,17 +408,27 @@ object WallpaperPanel {
         return created
     }
 
-    private fun cardBg(ctx: Context, focused: Boolean, selected: Boolean, colors: IntArray, accent: Int) = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR, colors
-    ).apply {
-        cornerRadius = LayoutMetrics.dpF(ctx, 14f)
-        setStroke(
-            LayoutMetrics.dp(ctx, if (focused || selected) 2 else 1),
-            when {
-                focused -> Color.WHITE
-                selected -> accent
-                else -> Color.argb(95, 255, 255, 255)
-            }
+    private fun cardBg(ctx: Context, focused: Boolean, selected: Boolean, colors: IntArray, accent: Int): PanelSurfaceKit.CrystalGlassDrawable {
+        val topAlpha = if (focused || selected) 138 else 86
+        val botAlpha = if (focused || selected) 98 else 56
+        val tinted = if (colors.size >= 2) {
+            colors.mapIndexed { idx, c ->
+                val a = if (idx == 0) topAlpha else botAlpha
+                LayoutMetrics.withAlpha(c, a)
+            }.toIntArray()
+        } else {
+            val baseCol = colors.firstOrNull() ?: accent
+            intArrayOf(LayoutMetrics.withAlpha(baseCol, topAlpha), LayoutMetrics.withAlpha(baseCol, botAlpha))
+        }
+        return PanelSurfaceKit.crystalGlassBg(
+            ctx = ctx,
+            fillColors = tinted,
+            accent = accent,
+            focused = focused || selected,
+            cornerRadiusDp = 14f,
+            rimTopAlpha = if (focused) 215 else if (selected) 168 else 108,
+            rimBottomAlpha = if (focused) 92 else 34,
+            strokeDp = if (focused) 1.45f else 0.95f
         )
     }
 

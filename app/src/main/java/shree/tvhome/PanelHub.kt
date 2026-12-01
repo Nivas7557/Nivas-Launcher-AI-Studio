@@ -7,7 +7,6 @@ package shree.tvhome
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -205,21 +204,21 @@ class PanelHub(
     }
 
     private fun syncDrawerBackgroundAndChromeColors() {
-        drawerLayout.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
-        ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 24f)
-            setStroke(LayoutMetrics.dp(context, 2), LayoutMetrics.withAlpha(settings.accentColor, 185))
-        }
+        drawerLayout.background = PanelSurfaceKit.glassContainerBg(
+            context,
+            themeKey = settings.tileColor,
+            accent = settings.accentColor,
+            cornerRadiusDp = 24f,
+            elevated = true
+        )
         if (chromeBuilt) {
             val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
             val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
             headerTitleTv.setTextColor(primaryCol)
             closeX.setTextColor(if (closeX.hasFocus()) Color.WHITE else primaryCol)
             closeX.background = closeBtnBg(closeX.hasFocus())
-            dividerView.setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 60))
-            backCrumb.setTextColor(settings.accentColor)
+            dividerView.setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 38))
+            backCrumb.setTextColor(if (backCrumb.hasFocus()) Themes.getActiveGlassTextColor(settings.tileColor) else primaryCol)
             backCrumb.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, backCrumb.hasFocus(), settings.tileColor)
         }
     }
@@ -254,7 +253,7 @@ class PanelHub(
         lastDrawerBgAccent = settings.accentColor
         drawerLayout.outlineProvider = null
 
-        scrim.setBackgroundColor(Color.TRANSPARENT)
+        scrim.setBackgroundColor(Color.argb(34, 4, 8, 18))
         scrim.visibility = View.VISIBLE
         drawerLayout.visibility = View.VISIBLE
 
@@ -283,15 +282,19 @@ class PanelHub(
                     .setInterpolator(LayoutMetrics.SILKY_EASE)
                     .start()
             }
-            if (drawerHadFocus) {
-                cached.panel.post {
-                    val savedTag = if (mode == MODE_CUSTOMIZE) returnFocusTagInDrawer else null
-                    val target = savedTag?.let { cached.panel.findViewWithTag<View>(it) }
-                        ?: cached.lastFocusedView?.get()?.takeIf { it.isAttachedToWindow && it.isShown && it.isFocusable }
-                        ?: FocusRouter.findFirstFocusable(cached.panel)
-                    if (savedTag != null) returnFocusTagInDrawer = null
-                    target?.requestFocus()
-                }
+        }
+
+        if (!wasOpen || (prevMode != mode && drawerHadFocus)) {
+            cached.panel.post {
+                if (!isOpen || currentMode != mode) return@post
+                val savedTag = if (mode == MODE_CUSTOMIZE) returnFocusTagInDrawer else null
+                val target = savedTag?.let { cached.panel.findViewWithTag<View>(it) }
+                    ?: cached.lastFocusedView?.get()?.takeIf { it.isAttachedToWindow && it.isShown && it.isFocusable }
+                    ?: cached.lifecycle.findPreferredFocus()?.takeIf { it.isAttachedToWindow && it.isShown && it.isFocusable }
+                    ?: FocusRouter.findPreferredFocus(cached.panel)
+                    ?: FocusRouter.findFirstFocusable(cached.panel)
+                if (savedTag != null) returnFocusTagInDrawer = null
+                target?.requestFocus()
             }
         }
     }
@@ -354,6 +357,7 @@ class PanelHub(
             setPadding(padH / 2, padV / 4, padH / 2, padV / 4)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+                setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
                 v.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, f, settings.tileColor)
             }
             setOnClickListener { open(activeBackTarget) }
@@ -420,16 +424,9 @@ class PanelHub(
         }
 
         val headerBadgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(spec.icon, settings.accentColor)
-        headerBadge.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                LayoutMetrics.withAlpha(headerBadgeStyle.primary, 68),
-                LayoutMetrics.withAlpha(headerBadgeStyle.secondary, 38)
-            )
-        ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 9f)
-            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(headerBadgeStyle.primary, 155))
-        }
+        headerBadge.background = PanelSurfaceKit.glassBadgeBg(
+            context, headerBadgeStyle.primary, headerBadgeStyle.secondary, cornerRadiusDp = 9f
+        )
         headerGlyph.setIcon(headerBadgeStyle.glyphKey, headerBadgeStyle.primary, headerBadgeStyle.secondary)
         headerTitleTv.text = spec.title
     }
@@ -463,9 +460,19 @@ class PanelHub(
         return CachedPanel(scrollView, panel, lifecycle).also { panelCache[mode] = it }
     }
 
-    private fun closeBtnBg(focused: Boolean) = GradientDrawable().apply {
-        shape = GradientDrawable.OVAL
-        setColor(if (focused) Color.argb(165, 255, 75, 85) else Color.argb(55, 255, 255, 255))
-        setStroke(LayoutMetrics.dp(context, 1), if (focused) Color.WHITE else Color.argb(85, 255, 255, 255))
-    }
+    private fun closeBtnBg(focused: Boolean) = PanelSurfaceKit.crystalGlassBg(
+        ctx = context,
+        fillColors = if (focused) {
+            intArrayOf(Color.argb(145, 255, 82, 98), Color.argb(105, 195, 36, 62))
+        } else {
+            intArrayOf(Color.argb(46, 255, 255, 255), Color.argb(24, 185, 210, 245))
+        },
+        accent = if (focused) Color.rgb(255, 96, 118) else settings.accentColor,
+        focused = focused,
+        isOval = true,
+        rimTopAlpha = if (focused) 215 else 110,
+        rimBottomAlpha = if (focused) 90 else 32,
+        strokeDp = if (focused) 1.45f else 0.95f,
+        sheenTopAlpha = if (focused) 72 else 46
+    )
 }

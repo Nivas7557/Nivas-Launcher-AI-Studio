@@ -12,7 +12,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +20,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
+import shree.tvhome.panels.PanelSurfaceKit
 import java.util.Calendar
 
 class SleepReminderReceiver : BroadcastReceiver() {
@@ -82,7 +82,7 @@ class SleepReminderReceiver : BroadcastReceiver() {
         ReminderWindowSpec(
             minuteRange = 1350..1439,
             durationMs = 10_000L,
-            colors = intArrayOf(Color.argb(228, 55, 75, 165), Color.argb(236, 28, 38, 95)),
+            colors = intArrayOf(Color.argb(128, 55, 75, 165), Color.argb(92, 28, 38, 95)),
             messages = listOf(
                 "🌙  Even the TV needs some rest now...",
                 "🔋  Human battery at 10% • Time to recharge!",
@@ -94,7 +94,7 @@ class SleepReminderReceiver : BroadcastReceiver() {
         ReminderWindowSpec(
             minuteRange = 0..215,
             durationMs = 10_000L,
-            colors = intArrayOf(Color.argb(232, 195, 55, 95), Color.argb(238, 95, 28, 72)),
+            colors = intArrayOf(Color.argb(132, 195, 55, 95), Color.argb(96, 95, 28, 72)),
             messages = listOf(
                 "🦉  Midnight Owl detected! Dreams on, TV off",
                 "🚫  No TV zone! Your eyes deserve a break now",
@@ -106,7 +106,7 @@ class SleepReminderReceiver : BroadcastReceiver() {
         ReminderWindowSpec(
             minuteRange = 240..359,
             durationMs = 7_000L,
-            colors = intArrayOf(Color.argb(230, 215, 135, 55), Color.argb(238, 135, 72, 32)),
+            colors = intArrayOf(Color.argb(132, 215, 135, 55), Color.argb(96, 135, 72, 32)),
             messages = listOf(
                 "🌅  Got up early! Have a peaceful morning ✨",
                 "☕  Up before the sun! Fresh start today",
@@ -153,10 +153,14 @@ class SleepReminderReceiver : BroadcastReceiver() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             setPadding(LayoutMetrics.dp(ctx, 20), LayoutMetrics.dp(ctx, 12), LayoutMetrics.dp(ctx, 22), LayoutMetrics.dp(ctx, 12))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 22f)
-                setStroke(LayoutMetrics.dp(ctx, 1), Color.argb(175, 255, 255, 255))
-            }
+            background = PanelSurfaceKit.crystalGlassBg(
+                ctx = ctx,
+                fillColors = colors,
+                accent = colors.firstOrNull() ?: Color.WHITE,
+                focused = true,
+                cornerRadiusDp = 22f,
+                strokeDp = 1.15f
+            )
             alpha = 0f
         }
 

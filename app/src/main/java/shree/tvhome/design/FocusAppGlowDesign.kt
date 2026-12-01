@@ -206,11 +206,16 @@ class FocusAppGlowDesign(
         }.toIntArray()
         bgPaint.shader = LinearGradient(0f, 0f, w * 0.72f, h, tintedCols, null, Shader.TileMode.CLAMP)
 
-        sheenRect.set(0f, 0f, w, h * 0.45f)
+        sheenRect.set(0f, 0f, w, h * 0.48f)
         topSheenPaint.shader = LinearGradient(
-            0f, 0f, 0f, h * 0.45f,
-            intArrayOf(Color.argb(if (focused) 76 else 44, 255, 255, 255), Color.TRANSPARENT),
-            null, Shader.TileMode.CLAMP
+            0f, 0f, 0f, h * 0.48f,
+            intArrayOf(
+                Color.argb(if (focused) 64 else 34, 255, 255, 255),
+                Color.argb(if (focused) 22 else 11, 255, 255, 255),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.42f, 1f),
+            Shader.TileMode.CLAMP
         )
 
         auraPaint.shader = RadialGradient(
@@ -226,18 +231,28 @@ class FocusAppGlowDesign(
         )
 
         val bevelHighlightCols = intArrayOf(
-            Color.argb(if (focused) 140 else 86, 255, 255, 255),
-            Color.argb(18, 255, 255, 255),
+            Color.argb(if (focused) 128 else 76, 255, 255, 255),
+            Color.argb(16, 255, 255, 255),
             Color.argb(0, 0, 0, 0)
         )
         bevelHighlightPaint.shader = LinearGradient(0f, 0f, w * 0.65f, h * 0.65f, bevelHighlightCols, null, Shader.TileMode.CLAMP)
 
         val bevelShadowCols = intArrayOf(
             Color.argb(0, 0, 0, 0),
-            Color.argb(55, 0, 0, 0),
-            Color.argb(145, 0, 0, 0)
+            Color.argb(26, 0, 0, 0),
+            Color.argb(75, 0, 0, 0)
         )
         bevelShadowPaint.shader = LinearGradient(w * 0.25f, h * 0.25f, w, h, bevelShadowCols, null, Shader.TileMode.CLAMP)
+
+        rimPaint.shader = LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(
+                Color.argb(125, 255, 255, 255),
+                Color.argb(48, 255, 255, 255),
+                Color.argb(24, 255, 255, 255)
+            ),
+            null, Shader.TileMode.CLAMP
+        )
 
         val accentSpec = Themes.getAccentSpec(curAccent, settings.accentName)
         val secondaryHighlight = accentSpec.gradientColors.lastOrNull() ?: curAccent
@@ -325,8 +340,7 @@ class FocusAppGlowDesign(
             airflowRimPaint.alpha = (205 + breathPhase * 50).toInt().coerceIn(195, 255)
             canvas.drawPath(shapePath, airflowRimPaint)
         } else {
-            rimPaint.strokeWidth = LayoutMetrics.dpF(context, 1.15f)
-            rimPaint.color = Color.argb(82, 255, 255, 255)
+            rimPaint.strokeWidth = LayoutMetrics.dpF(context, 1.05f)
             canvas.drawPath(shapePath, rimPaint)
         }
     }

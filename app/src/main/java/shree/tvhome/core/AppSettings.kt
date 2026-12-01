@@ -94,10 +94,59 @@ class AppSettings(context: Context) {
         const val PREF_CUSTOM_BRIGHTNESS = "custom_brightness_pct"
         const val PREF_CUSTOM_WARMTH = "custom_warmth_pct"
 
-        // Nameplate visibility, Do Not Disturb, and sleep timer keys.
+        // Nameplate visibility, Do Not Disturb, sleep timer, and shelf grid/path keys.
         const val PREF_NAMEPLATE_MODE = "nameplate_mode"
         const val PREF_DND_ENABLED = "dnd_enabled"
         const val PREF_SLEEP_TIMER_END_MS = "sleep_timer_end_ms"
+        const val PREF_FOCUS_POSITION = "shelf_focus_position"
+        const val PREF_APPS_PATH_MODE = "shelf_apps_path_mode"
+    }
+
+    data class VisualSnapshot(
+        var accentColor: Int,
+        var accentName: String,
+        var tileColor: String,
+        var motionStyle: String,
+        var liveWallpaperMode: String,
+        var tileSize: String,
+        var tileShape: String,
+        var nameplateMode: String,
+        var panelWidthPct: Int,
+        var focusPosition: String,
+        var appsPathMode: String
+    )
+
+    // Captures current theme, layout, and shelf behavior tokens so previews revert cleanly from one source.
+    fun captureVisualSnapshot(): VisualSnapshot = VisualSnapshot(
+        accentColor = accentColor,
+        accentName = accentName,
+        tileColor = tileColor,
+        motionStyle = motionStyle,
+        liveWallpaperMode = liveWallpaperMode,
+        tileSize = tileSize,
+        tileShape = tileShape,
+        nameplateMode = nameplateMode,
+        panelWidthPct = panelWidthPct,
+        focusPosition = focusPosition,
+        appsPathMode = appsPathMode
+    )
+
+    // Restores any uncommitted preview differences back to baseline; returns true if anything changed.
+    fun restoreVisualSnapshot(snap: VisualSnapshot): Boolean {
+        var changed = false
+        batchUpdate {
+            if (accentColor != snap.accentColor) { accentColor = snap.accentColor; accentName = snap.accentName; changed = true }
+            if (tileColor != snap.tileColor) { tileColor = snap.tileColor; changed = true }
+            if (motionStyle != snap.motionStyle) { motionStyle = snap.motionStyle; changed = true }
+            if (liveWallpaperMode != snap.liveWallpaperMode) { liveWallpaperMode = snap.liveWallpaperMode; changed = true }
+            if (tileSize != snap.tileSize) { tileSize = snap.tileSize; changed = true }
+            if (tileShape != snap.tileShape) { tileShape = snap.tileShape; changed = true }
+            if (nameplateMode != snap.nameplateMode) { nameplateMode = snap.nameplateMode; changed = true }
+            if (panelWidthPct != snap.panelWidthPct) { panelWidthPct = snap.panelWidthPct; changed = true }
+            if (focusPosition != snap.focusPosition) { focusPosition = snap.focusPosition; changed = true }
+            if (appsPathMode != snap.appsPathMode) { appsPathMode = snap.appsPathMode; changed = true }
+        }
+        return changed
     }
 
     val prefs: SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -309,6 +358,19 @@ class AppSettings(context: Context) {
     var nameplateMode: String
         get() = prefs.getString(PREF_NAMEPLATE_MODE, "always") ?: "always"
         set(value) = prefs.edit().putString(PREF_NAMEPLATE_MODE, value).apply()
+
+    // Dynamic Prime Focus cell position ("start", "center", or "end").
+    var focusPosition: String
+        get() = prefs.getString(PREF_FOCUS_POSITION, Themes.FOCUS_CELL_POSITIONS.first().key)
+            ?: Themes.FOCUS_CELL_POSITIONS.first().key
+        set(value) = prefs.edit().putString(PREF_FOCUS_POSITION, value).apply()
+
+    // App shelf path & conveyor flow ("horizon", "vertical", "diagonal", or "zigzag").
+    var appsPathMode: String
+        get() = prefs.getString(PREF_APPS_PATH_MODE, null)
+            ?: prefs.getString("shelf_flow_mode", Themes.APPS_PATH_MODES.first().key)
+            ?: Themes.APPS_PATH_MODES.first().key
+        set(value) = prefs.edit().putString(PREF_APPS_PATH_MODE, value).apply()
 
     // Do Not Disturb flag that mutes night nudge popups.
     var dndEnabled: Boolean

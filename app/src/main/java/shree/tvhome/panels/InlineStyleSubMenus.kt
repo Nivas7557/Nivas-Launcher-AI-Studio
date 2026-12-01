@@ -11,7 +11,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -90,14 +89,13 @@ object InlineStyleSubMenus {
                 if (lastTheme != settings.tileColor || lastAccent != settings.accentColor) {
                     lastTheme = settings.tileColor
                     lastAccent = settings.accentColor
-                    val panelCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        intArrayOf(LayoutMetrics.withAlpha(panelCols.first(), 176), LayoutMetrics.withAlpha(panelCols.last(), 148))
-                    ).apply {
-                        cornerRadius = radiusPx
-                        setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(settings.accentColor, 138))
-                    }
+                    background = PanelSurfaceKit.glassContainerBg(
+                        ctx = ctx,
+                        themeKey = settings.tileColor,
+                        accent = settings.accentColor,
+                        cornerRadiusDp = 14f,
+                        elevated = false
+                    )
                 }
             }
             syncContainerBg()
@@ -129,7 +127,9 @@ object InlineStyleSubMenus {
         getCommitted: () -> String,
         getCurrent: () -> String,
         onPreview: (String) -> Unit,
-        onCommit: (String) -> Unit
+        onCommit: (String) -> Unit,
+        getDynamicLabel: ((String) -> String)? = null,
+        syncRegistry: MutableList<() -> Unit>? = null
     ): () -> View? {
         val useEqualFill = options.size <= 3
         val hScroll = createScrollStrip(ctx, fillViewport = useEqualFill)
@@ -144,10 +144,11 @@ object InlineStyleSubMenus {
         val refreshButtons = {
             val cur = getCurrent()
             buttons.forEach { (k, tv) ->
+                getDynamicLabel?.let { tv.text = it(k) }
                 val active = tv.hasFocus() || k == cur
                 tv.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
                 tv.setTextColor(
-                    if (active) Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor))
+                    if (active) Themes.getActiveGlassTextColor(settings.tileColor)
                     else Themes.getPrimaryTextColor(settings.tileColor)
                 )
             }
@@ -155,7 +156,7 @@ object InlineStyleSubMenus {
 
         options.forEachIndexed { idx, (key, label) ->
             val tv = TextView(ctx).apply {
-                text = label
+                text = getDynamicLabel?.invoke(key) ?: label
                 textSize = 9.4f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
@@ -191,6 +192,7 @@ object InlineStyleSubMenus {
         hScroll.addView(row)
         box.addView(hScroll, LinearLayout.LayoutParams(-1, -2))
         refreshButtons()
+        syncRegistry?.add(refreshButtons)
 
         return {
             val savedKey = getCommitted()
@@ -229,10 +231,20 @@ object InlineStyleSubMenus {
             .coerceAtLeast(LayoutMetrics.dp(ctx, 150))
         var cardW = ((estInnerW - cardGap) / 2).coerceAtLeast(LayoutMetrics.dp(ctx, 72))
 
+        data class MoodCardEntry(
+            val key: String,
+            val tileTheme: String,
+            val accentKey: String,
+            val motionKey: String,
+            val sceneKey: String,
+            val view: LinearLayout,
+            val sync: () -> Unit
+        )
+
         val previewH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.036f, minDp = 24, maxDp = 34, horizontal = false)
         val cardPadH = LayoutMetrics.dp(ctx, 6)
         val cardPadV = LayoutMetrics.dp(ctx, 5)
-        val cards = ArrayList<Triple<String, LinearLayout, () -> Unit>>()
+        val cards = ArrayList<MoodCardEntry>()
 
         hScroll.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
             val innerW = (right - left) - hScroll.paddingLeft - hScroll.paddingRight
@@ -273,11 +285,7 @@ object InlineStyleSubMenus {
             val badgeSz = LayoutMetrics.dp(ctx, 18)
             val glyphSz = LayoutMetrics.dp(ctx, 10)
             val badge = FrameLayout(ctx).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(LayoutMetrics.withAlpha(pAccent, 56))
-                    setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(pAccent, 150))
-                }
+                background = PanelSurfaceKit.glassBadgeBg(ctx, pAccent, pAccentSec, cornerRadiusDp = 999f, isOval = true)
                 addView(
                     VectorGlyphDesign(ctx, glyph, pAccent, pAccentSec),
                     FrameLayout.LayoutParams(glyphSz, glyphSz, Gravity.CENTER)
@@ -334,11 +342,11 @@ object InlineStyleSubMenus {
                     settings.tileColor
                 )
                 titleTv.setTextColor(
-                    if (active) Themes.getAdaptiveTextColor(intArrayOf(pAccent), secondary = false)
+                    if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
                     else Themes.getPrimaryTextColor(settings.tileColor)
                 )
                 subTv.setTextColor(
-                    if (active) Themes.getAdaptiveTextColor(intArrayOf(pAccent), secondary = true)
+                    if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
                     else Themes.getSecondaryTextColor(settings.tileColor)
                 )
             }
@@ -369,14 +377,14 @@ object InlineStyleSubMenus {
             }
             card.setOnClickListener {
                 onApply()
-                cards.forEach { it.third() }
+                cards.forEach { it.sync() }
                 onCommitClose()
             }
             if (onLongClick != null) {
                 card.setOnLongClickListener { onLongClick() }
             }
 
-            cards.add(Triple(key, card, syncVisual))
+            cards.add(MoodCardEntry(key, tileTheme, accentKey, motionKey, sceneKey, card, syncVisual))
             val lp = LinearLayout.LayoutParams(cardW, -2).apply { rightMargin = gapH }
             row.addView(card, lp)
         }
@@ -412,11 +420,7 @@ object InlineStyleSubMenus {
             val sz = LayoutMetrics.dp(ctx, 24)
             val gSz = LayoutMetrics.dp(ctx, 13)
             val st = PanelSurfaceKit.resolveIconBadgeStyle("sparkle", settings.accentColor)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(LayoutMetrics.withAlpha(st.primary, 52))
-                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(st.primary, 150))
-            }
+            background = PanelSurfaceKit.glassBadgeBg(ctx, st.primary, st.secondary, cornerRadiusDp = 999f, isOval = true)
             addView(VectorGlyphDesign(ctx, "sparkle", st.primary, st.secondary), FrameLayout.LayoutParams(gSz, gSz, Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply { bottomMargin = LayoutMetrics.dp(ctx, 3) }
         }
@@ -439,11 +443,11 @@ object InlineStyleSubMenus {
             val active = saveCard.hasFocus()
             saveCard.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
             saveTitle.setTextColor(
-                if (active) Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), false)
+                if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
                 else Themes.getPrimaryTextColor(settings.tileColor)
             )
             saveSub.setTextColor(
-                if (active) Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), true)
+                if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
                 else Themes.getSecondaryTextColor(settings.tileColor)
             )
         }
@@ -471,9 +475,9 @@ object InlineStyleSubMenus {
                 },
                 onLongClick = {
                     cacheRepo.deleteCustomPresetAsync(entity.presetKey) {
-                        val entry = cards.find { it.first == entity.presetKey }
+                        val entry = cards.find { it.key == entity.presetKey }
                         if (entry != null) {
-                            row.removeView(entry.second)
+                            row.removeView(entry.view)
                             cards.remove(entry)
                         }
                         Toast.makeText(ctx, "Removed ${entity.title}", Toast.LENGTH_SHORT).show()
@@ -489,7 +493,7 @@ object InlineStyleSubMenus {
                 Toast.makeText(ctx, "Saved ${saved.title} offline", Toast.LENGTH_SHORT).show()
             }
         }
-        cards.add(Triple("_save_look", saveCard, syncSaveVisual))
+        cards.add(MoodCardEntry("_save_look", "", "", "", "", saveCard, syncSaveVisual))
         row.addView(saveCard, LinearLayout.LayoutParams(cardW, previewH + LayoutMetrics.dp(ctx, 28)))
 
         cacheRepo.loadCustomPresetsAsync { savedList ->
@@ -500,11 +504,17 @@ object InlineStyleSubMenus {
         hScroll.addView(row)
         box.addView(hScroll, LinearLayout.LayoutParams(-1, -2))
 
-        val syncAll: () -> Unit = { cards.forEach { it.third() } }
+        val syncAll: () -> Unit = { cards.forEach { it.sync() } }
         val findActive: () -> View? = {
-            val matchedKey = MoodPresets.findMatchingPreset(settings)?.key
-            val target = cards.find { it.first == matchedKey }?.second ?: cards.firstOrNull()?.second
-            if (target != null) centerChildInStrip(hScroll, target, smooth = false)
+            val matchedEntry = cards.find { e ->
+                e.key != "_save_look" &&
+                    settings.tileColor == e.tileTheme &&
+                    settings.accentName.equals(e.accentKey, ignoreCase = true) &&
+                    settings.motionStyle == e.motionKey &&
+                    settings.liveWallpaperMode == e.sceneKey
+            }
+            val target = matchedEntry?.view ?: saveCard
+            centerChildInStrip(hScroll, target, smooth = false)
             target
         }
         return syncAll to findActive
@@ -627,7 +637,7 @@ object InlineStyleSubMenus {
                 val active = btn.hasFocus() || settings.motionStyle == key
                 btn.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
                 btn.setTextColor(
-                    if (active) Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor))
+                    if (active) Themes.getActiveGlassTextColor(settings.tileColor)
                     else Themes.getPrimaryTextColor(settings.tileColor)
                 )
             }
@@ -706,6 +716,7 @@ object InlineStyleSubMenus {
         Themes.THEMES.forEachIndexed { idx, theme ->
             val orb = object : View(ctx) {
                 private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
                 private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
                 private var lastW = 0
                 private var lastH = 0
@@ -720,12 +731,18 @@ object InlineStyleSubMenus {
                         lastH = height
                         fillPaint.shader = LinearGradient(
                             cx - r, cy - r, cx + r, cy + r,
-                            theme.focusedColors, null, Shader.TileMode.CLAMP
+                            Themes.getSwatchColors(theme.key), null, Shader.TileMode.CLAMP
+                        )
+                        sheenPaint.shader = LinearGradient(
+                            0f, cy - r, 0f, cy + r * 0.1f,
+                            intArrayOf(Color.argb(95, 255, 255, 255), Color.TRANSPARENT),
+                            null, Shader.TileMode.CLAMP
                         )
                     }
                     canvas.drawCircle(cx, cy, r, fillPaint)
+                    canvas.drawCircle(cx, cy, r, sheenPaint)
                     val active = hasFocus() || settings.tileColor == theme.key
-                    ringPaint.strokeWidth = LayoutMetrics.dpF(context, if (active) 2.4f else 1f)
+                    ringPaint.strokeWidth = LayoutMetrics.dpF(context, if (active) 2.2f else 1f)
                     ringPaint.color = if (active) Color.WHITE else Color.argb(125, 255, 255, 255)
                     canvas.drawCircle(cx, cy, r, ringPaint)
                 }

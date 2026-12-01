@@ -180,7 +180,10 @@ object AlertsPowerPanel {
         mainBox.addView(listHolder, LinearLayout.LayoutParams(-1, -2))
         syncAlertsInPlace()
 
-        return PanelSurfaceKit.PanelLifecycle(onActivated = syncAlertsInPlace)
+        return PanelSurfaceKit.PanelLifecycle(
+            onActivated = syncAlertsInPlace,
+            findPreferredFocus = { if (permRow.visibility == View.VISIBLE) permRow else dndRow }
+        )
     }
 
     private fun itemKey(item: AlertsListener.RealAlert): String = "${item.key}|${item.title}|${item.text}"

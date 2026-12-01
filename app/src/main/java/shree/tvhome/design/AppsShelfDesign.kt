@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -20,6 +19,7 @@ import android.widget.TextView
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.panels.PanelSurfaceKit
 import java.util.Locale
 
 object AppsShelfDesign {
@@ -53,6 +53,11 @@ object AppsShelfDesign {
         lastFavSequence = emptyList()
         lastHiddenSequence = emptyList()
         AppTileDesign.clearAssetCache()
+    }
+
+    // Returns the active grid column count C from the shared shelf geometry calculator so other UI components stay synced.
+    fun getCurrentColumnCount(ctx: Context, settings: AppSettings): Int {
+        return computeShelfGeometry(ctx, settings, hasFavorites = settings.getOrderedFavorites().isNotEmpty()).colCount
     }
 
     // Computes responsive shelf column count and vertical-height-aware tile sizes so Favorites + 3 conveyor bands fit unclipped.
@@ -98,9 +103,9 @@ object AppsShelfDesign {
         val idealBannerH = maxOf(dp(ctx, 42), (idealTileW * 9f / 16f).toInt())
         val idealTileH = idealBannerH + extraNameplateH
 
-        // Reserve enough vertical space for 1 center band + 2 proportional neighbor bands + vertical clearances.
+        // Reserve vertical space for 15% top + 20% center prime focus + 15% bottom band (2.50x) plus clearances.
         val verticalConveyorClearance = LayoutMetrics.dynamicSpace(ctx, 0.022f, 16, 28, false)
-        val maxMainTileH = ((allStageBudgetH - verticalConveyorClearance) / 2.45f).toInt().coerceAtLeast(dp(ctx, 56))
+        val maxMainTileH = ((allStageBudgetH - verticalConveyorClearance) / 2.58f).toInt().coerceAtLeast(dp(ctx, 56))
         val clampedTileH = minOf(idealTileH, maxMainTileH)
         val finalTileW = if (clampedTileH < idealTileH) {
             val scaledBannerH = (clampedTileH - extraNameplateH).coerceAtLeast(dp(ctx, 36))
@@ -186,6 +191,10 @@ object AppsShelfDesign {
                     setOnFocusChangeListener { v, f ->
                         LayoutMetrics.applyFocusSpring(v, f, 1.05f, 4f)
                         v.background = badgeBg(ctx, f, settings)
+                        (v as? TextView)?.setTextColor(
+                            if (f) Themes.getActiveGlassTextColor(settings.tileColor)
+                            else Themes.getPrimaryTextColor(settings.tileColor)
+                        )
                     }
                     setOnClickListener {
                         settings.sortOrder = if (settings.sortOrder == "za") "az" else "za"
@@ -208,9 +217,12 @@ object AppsShelfDesign {
             val syncHeaderColors = {
                 val primaryCol = Themes.getPrimaryTextColor(settings?.tileColor)
                 val secondaryCol = Themes.getSecondaryTextColor(settings?.tileColor)
+                val sortFocused = sortPill?.hasFocus() == true
                 titleTv.setTextColor(primaryCol)
-                sortPill?.setTextColor(primaryCol)
-                sortPill?.background = badgeBg(ctx, sortPill?.hasFocus() == true, settings)
+                sortPill?.setTextColor(
+                    if (sortFocused) Themes.getActiveGlassTextColor(settings?.tileColor) else primaryCol
+                )
+                sortPill?.background = badgeBg(ctx, sortFocused, settings)
                 countTv.setTextColor(secondaryCol)
                 countTv.background = badgeBg(ctx, false, settings)
             }
@@ -373,7 +385,7 @@ object AppsShelfDesign {
                 }
                 lastFavSequence = currentFavSeq
             } else {
-                favApps.forEachIndexed { idx, info ->
+                favApps.forEachIndexed { idx, _ ->
                     val child = favRow.getChildAt(idx) ?: return@forEachIndexed
                     AppTileDesign.updateTileBinding(
                         child, settings, isFav = true,
@@ -432,7 +444,8 @@ object AppsShelfDesign {
                 }
             }
             lastAppSequence = currentAppSeq
-            conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap, animate = false)
+            conveyor.setShelfBehavior(settings.focusPosition, settings.appsPathMode)
+            conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap)
             val newIdx = if (prevFocusedPkg != null) currentAppSeq.indexOf(prevFocusedPkg) else -1
             val targetIdx = if (newIdx >= 0) newIdx else conveyor.getActiveIndex()
             if (targetIdx in 0 until sortedAll.size) {
@@ -448,20 +461,29 @@ object AppsShelfDesign {
                     targetW = geom.tileW, targetH = geom.tileH
                 )
             }
-            conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap, animate = true)
+            conveyor.setShelfBehavior(settings.focusPosition, settings.appsPathMode)
+            conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap)
         }
 
-        // Assign default initial focus only once on first launch, then release sticky flag after initial traversal.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isDrawerOpen && shouldRequestFocus && !hasAssignedInitialFocus) {
+        // Assign fresh-launch default focus directly to prime focus j(C+1) = i1 in the All Apps shelf (not TopHeaderBar or Favorites).
+        if (!isDrawerOpen && shouldRequestFocus && !hasAssignedInitialFocus) {
             hasAssignedInitialFocus = true
             val targetView = if (restorePkg != null) {
                 favRow.findViewWithTag<View>("fav_$restorePkg")
                     ?: conveyor.findViewWithTag<View>("all_$restorePkg")
             } else null
-            val defaultTile = targetView ?: favRow.getChildAt(0) ?: conveyor.getActiveItemView() ?: conveyor.getChildAt(0)
+            val defaultTile = targetView ?: conveyor.getActiveItemView() ?: conveyor.getChildAt(0) ?: favRow.getChildAt(0)
             if (defaultTile != null) {
-                defaultTile.isFocusedByDefault = true
-                defaultTile.postDelayed({ defaultTile.isFocusedByDefault = false }, 400L)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    defaultTile.isFocusedByDefault = true
+                    defaultTile.postDelayed({ defaultTile.isFocusedByDefault = false }, 400L)
+                } else {
+                    defaultTile.post {
+                        if (defaultTile.isAttachedToWindow && defaultTile.rootView.findFocus() == null) {
+                            defaultTile.requestFocus()
+                        }
+                    }
+                }
             }
         }
     }
@@ -500,18 +522,9 @@ object AppsShelfDesign {
         return result
     }
 
-    private fun badgeBg(ctx: Context, focused: Boolean, settings: AppSettings? = null): GradientDrawable {
+    private fun badgeBg(ctx: Context, focused: Boolean, settings: AppSettings? = null): PanelSurfaceKit.CrystalGlassDrawable {
         val accent = settings?.accentColor ?: Color.rgb(72, 196, 255)
-        val glass = Themes.getGlassPanelColors(settings?.tileColor, accent, elevated = focused)
-        return GradientDrawable().apply {
-            setColor(LayoutMetrics.withAlpha(glass.first(), if (focused) 195 else 85))
-            if (focused) {
-                setStroke(dp(ctx, 1), accent)
-            } else {
-                setStroke(0, Color.TRANSPARENT)
-            }
-            cornerRadius = LayoutMetrics.dpF(ctx, 999f)
-        }
+        return PanelSurfaceKit.glassPillBg(ctx, accent, focused, settings?.tileColor)
     }
 
     private fun dp(ctx: Context, v: Int): Int = LayoutMetrics.dp(ctx, v)

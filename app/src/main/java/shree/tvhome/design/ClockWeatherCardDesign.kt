@@ -16,7 +16,6 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.location.Geocoder
 import android.os.Handler
 import android.os.Looper
@@ -36,6 +35,7 @@ import org.json.JSONObject
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.panels.PanelSurfaceKit
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -189,19 +189,8 @@ class ClockWeatherCardDesign(
         refreshStyle()
     }
 
-    private fun weatherCapsuleBg(accent: Int): GradientDrawable {
-        val glass = Themes.getGlassPanelColors(settings.tileColor, accent, elevated = false)
-        return GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(
-                LayoutMetrics.blendWithAccent(glass.first(), accent, 0.16f, 165),
-                LayoutMetrics.withAlpha(glass.last(), 135)
-            )
-        ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 16f)
-            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 110))
-        }
-    }
+    private fun weatherCapsuleBg(accent: Int): PanelSurfaceKit.CrystalGlassDrawable =
+        PanelSurfaceKit.glassCardBg(context, accent, active = false, themeKey = settings.tileColor, cornerRadiusDp = 16f)
 
     // Opens a D-Pad friendly location dialog supporting Automatic/Manual toggle, quick cities, and live search.
     fun showLocationSelectorDialog() {
@@ -222,13 +211,14 @@ class ClockWeatherCardDesign(
         val box = LinearLayout(context).apply {
             orientation = VERTICAL
             setPadding(padH, padV, padH, padV)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(context, 20f)
-                setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(settings.accentColor, 170))
-            }
+            background = PanelSurfaceKit.glassContainerBg(
+                ctx = context,
+                themeKey = settings.tileColor,
+                accent = settings.accentColor,
+                cornerRadiusDp = 22f,
+                elevated = true,
+                dialogStrong = true
+            )
         }
         scrollWrapper.addView(box)
 
@@ -249,7 +239,8 @@ class ClockWeatherCardDesign(
         })
         box.addView(titleRow)
 
-        val accentTextCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val accentTextCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+        val accentSubCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
         val isLight = Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)
         val modeRow = LinearLayout(context).apply { orientation = HORIZONTAL }
         Themes.LOCATION_MODES.forEachIndexed { idx, modeSpec ->
@@ -263,19 +254,24 @@ class ClockWeatherCardDesign(
                 isFocusable = true
                 isClickable = true
                 setPadding(gapH, gapV, gapH, gapV)
-                background = GradientDrawable().apply {
-                    setColor(if (isSelected) LayoutMetrics.withAlpha(settings.accentColor, 180) else LayoutMetrics.withAlpha(primaryCol, 26))
-                    cornerRadius = LayoutMetrics.dpF(context, 12f)
-                    setStroke(LayoutMetrics.dp(context, if (isSelected) 2 else 1), if (isSelected) Color.WHITE else LayoutMetrics.withAlpha(primaryCol, 72))
-                }
+                background = PanelSurfaceKit.glassCardBg(
+                    ctx = context,
+                    accent = settings.accentColor,
+                    active = isSelected,
+                    themeKey = settings.tileColor,
+                    cornerRadiusDp = 12f
+                )
                 setOnFocusChangeListener { v, f ->
                     val active = f || isSelected
                     setTextColor(if (active) accentTextCol else primaryCol)
-                    v.background = GradientDrawable().apply {
-                        setColor(if (active) LayoutMetrics.withAlpha(settings.accentColor, 185) else LayoutMetrics.withAlpha(primaryCol, 26))
-                        cornerRadius = LayoutMetrics.dpF(context, 12f)
-                        setStroke(LayoutMetrics.dp(context, if (active) 2 else 1), if (active) Color.WHITE else LayoutMetrics.withAlpha(primaryCol, 72))
-                    }
+                    v.background = PanelSurfaceKit.glassCardBg(
+                        ctx = context,
+                        accent = settings.accentColor,
+                        active = active,
+                        themeKey = settings.tileColor,
+                        cornerRadiusDp = 12f,
+                        focused = f
+                    )
                 }
                 setOnClickListener {
                     settings.locationMode = modeSpec.key
@@ -347,20 +343,24 @@ class ClockWeatherCardDesign(
                         isFocusable = true
                         isClickable = true
                         setPadding(gapH, gapV, gapH, gapV)
-                        background = GradientDrawable().apply {
-                            setColor(LayoutMetrics.withAlpha(primaryCol, 24))
-                            cornerRadius = LayoutMetrics.dpF(context, 10f)
-                            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(primaryCol, 60))
-                        }
+                        background = PanelSurfaceKit.glassCardBg(
+                            ctx = context,
+                            accent = settings.accentColor,
+                            active = false,
+                            themeKey = settings.tileColor,
+                            cornerRadiusDp = 12f
+                        )
                         setOnFocusChangeListener { v, f ->
                             shree.tvhome.core.AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
                             nameTv.setTextColor(if (f) accentTextCol else primaryCol)
-                            subTv.setTextColor(if (f) accentTextCol else secondaryCol)
-                            v.background = GradientDrawable().apply {
-                                setColor(if (f) LayoutMetrics.withAlpha(settings.accentColor, 175) else LayoutMetrics.withAlpha(primaryCol, 24))
-                                cornerRadius = LayoutMetrics.dpF(context, 10f)
-                                setStroke(LayoutMetrics.dp(context, if (f) 2 else 1), if (f) Color.WHITE else LayoutMetrics.withAlpha(primaryCol, 60))
-                            }
+                            subTv.setTextColor(if (f) accentSubCol else secondaryCol)
+                            v.background = PanelSurfaceKit.glassCardBg(
+                                ctx = context,
+                                accent = settings.accentColor,
+                                active = f,
+                                themeKey = settings.tileColor,
+                                cornerRadiusDp = 12f
+                            )
                         }
                         setOnClickListener { slot.boundCity?.let { applySelectedCity(it) } }
                         addView(nameTv)
@@ -411,11 +411,7 @@ class ClockWeatherCardDesign(
             setHintTextColor(secondaryCol)
             setPadding(gapH, gapV, gapH, gapV)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            background = GradientDrawable().apply {
-                setColor(LayoutMetrics.withAlpha(primaryCol, 28))
-                cornerRadius = LayoutMetrics.dpF(context, 12f)
-                setStroke(LayoutMetrics.dp(context, 1), settings.accentColor)
-            }
+            background = PanelSurfaceKit.glassInputBg(context, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
         }
         box.addView(input, LayoutParams(inputW, -2).apply { bottomMargin = gapV })
         val statusTv = TextView(context).apply {
@@ -541,28 +537,28 @@ class ClockWeatherCardDesign(
         }
 
         amPmTv.setTextColor(badgeTextCol)
-        amPmTv.background = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            accentSpec.gradientColors.map { LayoutMetrics.withAlpha(it, 215) }.toIntArray()
-        ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 999f)
-        }
+        amPmTv.background = PanelSurfaceKit.crystalGlassBg(
+            ctx = context,
+            fillColors = accentSpec.gradientColors.map { LayoutMetrics.withAlpha(it, 175) }.toIntArray(),
+            accent = accent,
+            focused = true,
+            cornerRadiusDp = 999f,
+            strokeDp = 0.85f
+        )
 
         datePillTv.setTextColor(primaryCol)
-        datePillTv.background = GradientDrawable().apply {
-            setColor(LayoutMetrics.withAlpha(accent, if (isLight) 36 else 44))
-            cornerRadius = LayoutMetrics.dpF(context, 999f)
-            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 130))
-        }
+        datePillTv.background = PanelSurfaceKit.glassPillBg(context, accent, focused = false, themeKey = settings.tileColor)
 
         tempTv.setTextColor(primaryCol)
         condTv.setTextColor(if (isLight) secondaryCol else accentSpec.gradientColors.lastOrNull() ?: accent)
         cityTv.setTextColor(primaryCol)
-        cityChip.background = GradientDrawable().apply {
-            setColor(LayoutMetrics.withAlpha(primaryCol, if (isLight) 18 else 26))
-            cornerRadius = LayoutMetrics.dpF(context, 10f)
-            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 90))
-        }
+        cityChip.background = PanelSurfaceKit.glassCardBg(
+            ctx = context,
+            accent = accent,
+            active = false,
+            themeKey = settings.tileColor,
+            cornerRadiusDp = 10f
+        )
 
         clockFaceView.updateSpec(
             newSpec = Themes.getClockStyle(settings.clockStyle),
@@ -570,13 +566,13 @@ class ClockWeatherCardDesign(
             themeKey = settings.tileColor
         )
 
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            Themes.getGlassPanelColors(settings.tileColor, accent, elevated = false)
-        ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 22f)
-            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(accent, 145))
-        }
+        background = PanelSurfaceKit.glassContainerBg(
+            ctx = context,
+            themeKey = settings.tileColor,
+            accent = accent,
+            cornerRadiusDp = 22f,
+            elevated = false
+        )
         weatherCapsule.background = weatherCapsuleBg(accent)
 
         val minWidth = Themes.PANEL_WIDTH_OPTIONS.first()
@@ -712,6 +708,7 @@ class ClockWeatherCardDesign(
         private val bezelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val innerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val dialLensSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val coronaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -766,9 +763,9 @@ class ClockWeatherCardDesign(
 
             val themeColors = Themes.getTheme(currentThemeKey).normalColors
             val isLight = Themes.isLightSurface(themeColors) && !spec.showCoronaHalo
-            val cTop = if (isLight) Color.rgb(245, 250, 255) else LayoutMetrics.blendWithAccent(themeColors.first(), accentSpec.color, 0.16f, 240)
-            val cMid = if (isLight) Color.rgb(220, 234, 250) else Color.rgb(16, 26, 56)
-            val cEdge = if (isLight) Color.rgb(192, 214, 242) else Color.rgb(8, 14, 34)
+            val cTop = if (isLight) Color.argb(165, 245, 250, 255) else LayoutMetrics.blendWithAccent(themeColors.first(), accentSpec.color, 0.16f, 92)
+            val cMid = if (isLight) Color.argb(135, 220, 234, 250) else Color.argb(64, 16, 26, 56)
+            val cEdge = if (isLight) Color.argb(112, 192, 214, 242) else Color.argb(42, 8, 14, 34)
 
             if (spec.showDialFace) {
                 dialPaint.shader = if (spec.showDigitalReadout && !spec.showActivityRings) {
@@ -789,10 +786,20 @@ class ClockWeatherCardDesign(
             } else {
                 dialPaint.shader = RadialGradient(
                     w / 2f, h / 2f, r,
-                    intArrayOf(LayoutMetrics.withAlpha(accentSpec.color, 36), Color.TRANSPARENT),
+                    intArrayOf(LayoutMetrics.withAlpha(accentSpec.color, 28), Color.TRANSPARENT),
                     null, Shader.TileMode.CLAMP
                 )
             }
+            dialLensSheenPaint.shader = LinearGradient(
+                0f, 0f, 0f, h * 0.56f,
+                intArrayOf(
+                    Color.argb(if (isLight) 68 else 48, 255, 255, 255),
+                    Color.argb(12, 255, 255, 255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
 
             bezelPaint.shader = SweepGradient(
                 w / 2f, h / 2f,
@@ -848,9 +855,14 @@ class ClockWeatherCardDesign(
             if (spec.showDigitalReadout && !spec.showActivityRings) {
                 val pad = LayoutMetrics.dpF(context, 6f)
                 shapeRect.set(pad, pad, w - pad, h - pad)
-                canvas.drawRoundRect(shapeRect, r * spec.cornerRadiusRatio, r * spec.cornerRadiusRatio, dialPaint)
+                val dialCorner = r * spec.cornerRadiusRatio
+                canvas.drawRoundRect(shapeRect, dialCorner, dialCorner, dialPaint)
+                canvas.drawRoundRect(shapeRect, dialCorner, dialCorner, dialLensSheenPaint)
             } else {
                 canvas.drawCircle(cx, cy, r, dialPaint)
+                if (spec.showDialFace) {
+                    canvas.drawCircle(cx, cy, r, dialLensSheenPaint)
+                }
             }
 
             if (spec.showCoronaHalo) {

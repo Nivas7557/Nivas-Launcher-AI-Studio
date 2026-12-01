@@ -14,7 +14,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
@@ -60,13 +59,14 @@ object AvatarEditorPanel {
         val rootGlass = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
-            ).apply {
-                cornerRadius = LayoutMetrics.dpF(ctx, 24f)
-                setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(settings.accentColor, 175))
-            }
+            background = PanelSurfaceKit.glassContainerBg(
+                ctx = ctx,
+                themeKey = settings.tileColor,
+                accent = settings.accentColor,
+                cornerRadiusDp = 24f,
+                elevated = true,
+                dialogStrong = true
+            )
         }
 
         rootGlass.addView(TextView(ctx).apply {
@@ -152,11 +152,7 @@ object AvatarEditorPanel {
             setHintTextColor(secondaryCol)
             setPadding(gapH, gapV, gapH, gapV)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            background = GradientDrawable().apply {
-                setColor(LayoutMetrics.withAlpha(primaryCol, 28))
-                cornerRadius = LayoutMetrics.dpF(ctx, 12f)
-                setStroke(LayoutMetrics.dp(ctx, 1), settings.accentColor)
-            }
+            background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
         }
         rightCol.addView(nameInput, LinearLayout.LayoutParams(inputW, -2))
 
@@ -251,7 +247,7 @@ object AvatarEditorPanel {
 
     private fun makeGlossBtn(ctx: Context, settings: AppSettings, label: String, highlight: Boolean, onClick: () -> Unit) =
         TextView(ctx).apply {
-            val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+            val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
             val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
             text = label
             textSize = 10.5f

@@ -6,7 +6,6 @@ package shree.tvhome.panels
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.os.Environment
@@ -88,16 +87,7 @@ object QuickControlsPanel {
                 val badgeSize = LayoutMetrics.dp(ctx, 26)
                 val glyphSize = LayoutMetrics.dp(ctx, 15)
                 val iconBadge = FrameLayout(ctx).apply {
-                    background = android.graphics.drawable.GradientDrawable(
-                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(
-                            LayoutMetrics.withAlpha(badgeStyle.primary, 64),
-                            LayoutMetrics.withAlpha(badgeStyle.secondary, 36)
-                        )
-                    ).apply {
-                        cornerRadius = LayoutMetrics.dpF(ctx, 8f)
-                        setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(badgeStyle.primary, 145))
-                    }
+                    background = PanelSurfaceKit.glassBadgeBg(ctx, badgeStyle.primary, badgeStyle.secondary, cornerRadiusDp = 8f)
                     addView(
                         VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary),
                         FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)

@@ -109,7 +109,7 @@ object PictureAudioPanel {
 
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
         val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-        val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val modeCards = ArrayList<Pair<LinearLayout, TextView>>()
         PICTURE_MODES.forEach { preset ->
             val isSel = settings.pictureMode == preset.key
@@ -417,8 +417,7 @@ object PictureAudioPanel {
         val freeGb = String.format(Locale.US, "%.1f GB", freeBytes / 1_073_741_824.0)
         val usedGb = String.format(Locale.US, "%.1f GB", usedBytes / 1_073_741_824.0)
 
-        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-        val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val storageCard = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
@@ -540,7 +539,7 @@ object PictureAudioPanel {
             text = "‹  Back to Quick Settings"
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false))
+            setTextColor(Themes.getActiveGlassTextColor(settings.tileColor, secondary = false))
             gravity = Gravity.CENTER
             isFocusable = true
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, true, settings.tileColor)

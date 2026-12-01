@@ -68,63 +68,63 @@ object Themes {
     const val FAV_BAND_HEIGHT_RATIO = 0.175f
     const val SHELF_BAND_GAP_RATIO = 0.014f
 
-    // Glass surface palettes shared across tiles, panels, and stage surfaces.
+    // Translucent crystal glass surface palettes shared across tiles, panels, and stage surfaces.
     val THEMES = listOf(
         ThemeSpec(
             key = "frost",
             name = "Royal Indigo",
-            subtitle = "Deep Sapphire Glass",
-            normalColors = intArrayOf(Color.argb(215, 28, 52, 118), Color.argb(195, 14, 28, 72), Color.argb(210, 44, 76, 158)),
-            focusedColors = intArrayOf(Color.argb(245, 58, 108, 215), Color.argb(230, 28, 62, 145), Color.argb(245, 88, 145, 255))
+            subtitle = "Deep Sapphire Crystal",
+            normalColors = intArrayOf(Color.argb(66, 36, 68, 152), Color.argb(46, 16, 32, 82), Color.argb(62, 54, 92, 185)),
+            focusedColors = intArrayOf(Color.argb(118, 66, 122, 232), Color.argb(88, 32, 72, 165), Color.argb(114, 96, 158, 255))
         ),
         ThemeSpec(
             key = "ocean",
             name = "Ocean Breeze",
-            subtitle = "Electric Cyan & Sea",
-            normalColors = intArrayOf(Color.argb(215, 10, 92, 165), Color.argb(195, 6, 48, 105), Color.argb(210, 18, 132, 205)),
-            focusedColors = intArrayOf(Color.argb(245, 22, 155, 245), Color.argb(230, 10, 88, 178), Color.argb(245, 48, 195, 255))
+            subtitle = "Electric Cyan Crystal",
+            normalColors = intArrayOf(Color.argb(66, 16, 108, 182), Color.argb(46, 8, 56, 118), Color.argb(62, 26, 146, 218)),
+            focusedColors = intArrayOf(Color.argb(118, 28, 168, 250), Color.argb(88, 14, 98, 190), Color.argb(114, 58, 206, 255))
         ),
         ThemeSpec(
             key = "cyber",
             name = "Cyber Neon",
-            subtitle = "Violet & Magenta Glow",
-            normalColors = intArrayOf(Color.argb(215, 88, 24, 158), Color.argb(195, 42, 14, 96), Color.argb(210, 148, 32, 178)),
-            focusedColors = intArrayOf(Color.argb(245, 155, 52, 245), Color.argb(230, 82, 24, 168), Color.argb(245, 225, 65, 215))
+            subtitle = "Violet & Magenta Crystal",
+            normalColors = intArrayOf(Color.argb(66, 98, 32, 172), Color.argb(46, 48, 16, 108), Color.argb(62, 162, 42, 192)),
+            focusedColors = intArrayOf(Color.argb(118, 165, 62, 250), Color.argb(88, 92, 32, 182), Color.argb(114, 232, 76, 222))
         ),
         ThemeSpec(
             key = "sunset",
             name = "Sunset Glow",
-            subtitle = "Crimson & Amber",
-            normalColors = intArrayOf(Color.argb(215, 155, 34, 82), Color.argb(195, 92, 18, 54), Color.argb(210, 198, 62, 78)),
-            focusedColors = intArrayOf(Color.argb(245, 235, 68, 108), Color.argb(230, 165, 34, 78), Color.argb(245, 255, 128, 72))
+            subtitle = "Crimson & Amber Crystal",
+            normalColors = intArrayOf(Color.argb(66, 168, 42, 92), Color.argb(46, 102, 22, 62), Color.argb(62, 212, 74, 88)),
+            focusedColors = intArrayOf(Color.argb(118, 242, 78, 118), Color.argb(88, 175, 42, 88), Color.argb(114, 255, 138, 84))
         ),
         ThemeSpec(
             key = "emerald",
             name = "Emerald Forest",
-            subtitle = "Deep Jade & Mint",
-            normalColors = intArrayOf(Color.argb(215, 14, 118, 88), Color.argb(195, 8, 66, 52), Color.argb(210, 22, 148, 112)),
-            focusedColors = intArrayOf(Color.argb(245, 24, 185, 138), Color.argb(230, 12, 115, 86), Color.argb(245, 52, 225, 175))
+            subtitle = "Deep Jade Crystal",
+            normalColors = intArrayOf(Color.argb(66, 18, 128, 96), Color.argb(46, 10, 72, 58), Color.argb(62, 28, 158, 122)),
+            focusedColors = intArrayOf(Color.argb(118, 32, 195, 148), Color.argb(88, 18, 125, 94), Color.argb(114, 62, 232, 185))
         ),
         ThemeSpec(
             key = "dark",
             name = "Slate Dark",
-            subtitle = "Obsidian Graphite",
-            normalColors = intArrayOf(Color.argb(225, 26, 32, 48), Color.argb(215, 14, 18, 28), Color.argb(225, 38, 46, 68)),
-            focusedColors = intArrayOf(Color.argb(245, 52, 64, 92), Color.argb(235, 28, 36, 54), Color.argb(245, 74, 88, 125))
+            subtitle = "Smoked Obsidian Crystal",
+            normalColors = intArrayOf(Color.argb(72, 34, 42, 62), Color.argb(54, 16, 22, 34), Color.argb(68, 48, 58, 84)),
+            focusedColors = intArrayOf(Color.argb(122, 62, 76, 108), Color.argb(92, 34, 44, 66), Color.argb(118, 86, 102, 142))
         ),
         ThemeSpec(
             key = "crystal",
             name = "Frosted Crystal",
-            subtitle = "Bright Ice Glass",
-            normalColors = intArrayOf(Color.argb(215, 215, 232, 252), Color.argb(195, 182, 208, 242), Color.argb(210, 228, 242, 255)),
-            focusedColors = intArrayOf(Color.argb(245, 240, 248, 255), Color.argb(230, 205, 228, 255), Color.argb(245, 255, 255, 255))
+            subtitle = "Luminous Ice Glass",
+            normalColors = intArrayOf(Color.argb(122, 222, 236, 254), Color.argb(96, 190, 214, 246), Color.argb(118, 234, 246, 255)),
+            focusedColors = intArrayOf(Color.argb(176, 244, 250, 255), Color.argb(148, 214, 234, 255), Color.argb(182, 255, 255, 255))
         ),
         ThemeSpec(
             key = "obsidian",
             name = "Golden Obsidian",
-            subtitle = "Royal Black & Gold",
-            normalColors = intArrayOf(Color.argb(225, 34, 28, 18), Color.argb(215, 16, 14, 12), Color.argb(225, 58, 46, 24)),
-            focusedColors = intArrayOf(Color.argb(245, 96, 76, 34), Color.argb(235, 42, 34, 20), Color.argb(245, 148, 115, 44))
+            subtitle = "Smoked Onyx & Gold",
+            normalColors = intArrayOf(Color.argb(72, 46, 38, 24), Color.argb(54, 20, 18, 14), Color.argb(68, 74, 58, 30)),
+            focusedColors = intArrayOf(Color.argb(122, 112, 88, 40), Color.argb(92, 52, 42, 24), Color.argb(118, 168, 132, 52))
         )
     )
     // Natural multi-stop gradient accents inspired by organic canvas color harmonies.
@@ -276,6 +276,29 @@ object Themes {
         OptionSpec("focus", "On Focus"),
         OptionSpec("hidden", "Hidden")
     )
+    // Dynamic Prime Focus cell anchor spec computed purely from grid column count C (zero hardcoded cell IDs).
+    data class FocusPositionSpec(
+        val key: String,
+        val label: String,
+        val resolveCol: (Int) -> Int
+    ) {
+        fun slotNumber(cols: Int): Int = cols + resolveCol(cols.coerceAtLeast(1)) + 1
+        fun dynamicLabel(cols: Int): String = "$label (j${slotNumber(cols)})"
+        fun dynamicShortBadge(cols: Int): String = "$label · j${slotNumber(cols)}"
+    }
+    // Single source of truth for Prime Focus position anchors along the 20% center band.
+    val FOCUS_CELL_POSITIONS = listOf(
+        FocusPositionSpec("start", "Start") { 0 },
+        FocusPositionSpec("center", "Center") { cols -> ((cols - 1) / 2).coerceAtLeast(0) },
+        FocusPositionSpec("end", "End") { cols -> (cols - 1).coerceAtLeast(0) }
+    )
+    // Single source of truth for All-Apps conveyor path & flow modes selectable in Customize Launcher.
+    val APPS_PATH_MODES = listOf(
+        OptionSpec("horizon", "Horizon"),
+        OptionSpec("vertical", "Vertical"),
+        OptionSpec("diagonal", "Diagonal"),
+        OptionSpec("zigzag", "Zig-Zag")
+    )
     // Proportional minimum width ratios for adaptive panel grids.
     const val MIN_SUMMARY_CARD_DP = 112
     const val MIN_TEXT_CHIP_DP = 64
@@ -283,9 +306,9 @@ object Themes {
     val PANEL_WIDTH_OPTIONS = listOf(20, 25, 30, 35)
     const val PANEL_MIN_WIDTH_DP = 165
     val GRID_COL_RANGE = 2..10
-    val CONVEYOR_NEIGHBOR_SCALE_RANGE = 0.52f..0.82f
-    const val CONVEYOR_NEIGHBOR_ALPHA = 0.52f
-    const val CONVEYOR_SIDE_MIN_HEIGHT_RATIO = 0.45f
+    val CONVEYOR_NEIGHBOR_SCALE_RANGE = 0.65f..0.80f
+    const val CONVEYOR_NEIGHBOR_ALPHA = 0.75f
+    const val CONVEYOR_SIDE_MIN_HEIGHT_RATIO = 0.72f
     private val themeMap by lazy { THEMES.associateBy { it.key } }
     private val sizeMap by lazy { TILE_SIZES.associateBy { it.key } }
     private val accentByColorMap by lazy { ACCENTS.associateBy { it.color } }
@@ -298,8 +321,12 @@ object Themes {
         }
     }
     private val clockStyleMap by lazy { CLOCK_STYLES.associateBy { it.key } }
+    private val focusPosMap by lazy { FOCUS_CELL_POSITIONS.associateBy { it.key } }
+    private val appsPathMap by lazy { APPS_PATH_MODES.associateBy { it.key } }
     fun getTheme(key: String?): ThemeSpec = themeMap[key] ?: THEMES.first()
     fun getClockStyle(key: String?): ClockStyleSpec = clockStyleMap[key] ?: CLOCK_STYLES.first()
+    fun getFocusPositionSpec(key: String?): FocusPositionSpec = focusPosMap[key] ?: FOCUS_CELL_POSITIONS.first()
+    fun getAppsPathSpec(key: String?): OptionSpec = appsPathMap[key] ?: APPS_PATH_MODES.first()
     // Resolves the full AccentSpec for a given accent color or key/label.
     fun getAccentSpec(accentColor: Int, name: String? = null): AccentSpec {
         accentByColorMap[accentColor]?.let { return it }
@@ -342,18 +369,56 @@ object Themes {
         getAdaptiveTextColor(getTheme(themeKey).normalColors, secondary = false)
     fun getSecondaryTextColor(themeKey: String?): Int =
         getAdaptiveTextColor(getTheme(themeKey).normalColors, secondary = true)
+    // High-contrast text color for active/focused translucent glass surfaces (never forces dark text onto dark translucent glass).
+    fun getActiveGlassTextColor(themeKey: String?, secondary: Boolean = false): Int {
+        val base = getTheme(themeKey).normalColors
+        return if (isLightSurface(base)) {
+            getAdaptiveTextColor(base, secondary = secondary)
+        } else {
+            if (secondary) Color.argb(225, 232, 242, 255) else Color.WHITE
+        }
+    }
+    // Rich full-opacity preview gradient colors for circular theme swatch orbs.
+    fun getSwatchColors(themeKey: String?): IntArray =
+        getTheme(themeKey).focusedColors.map { LayoutMetrics.withAlpha(it, 255) }.toIntArray()
     fun getTopBottomColors(themeKey: String?, focused: Boolean): IntArray {
         val spec = getTheme(themeKey)
         return if (focused) spec.focusedColors else spec.normalColors
     }
-    fun getGlassPanelColors(themeKey: String?, accentColor: Int, elevated: Boolean = false): IntArray {
+    fun getGlassPanelColors(
+        themeKey: String?,
+        accentColor: Int,
+        elevated: Boolean = false,
+        dialogStrong: Boolean = false
+    ): IntArray {
         val base = getTheme(themeKey).normalColors
+        val light = isLightSurface(base)
         val topCol = base.firstOrNull() ?: Color.rgb(22, 34, 72)
         val botCol = base.lastOrNull() ?: topCol
-        val alphaBoost = if (elevated) 242 else 220
-        val c1 = LayoutMetrics.withAlpha(topCol, alphaBoost)
-        val c2 = LayoutMetrics.withAlpha(botCol, (alphaBoost + 8).coerceAtMost(252))
-        val c3 = LayoutMetrics.blendWithAccent(botCol, accentColor, if (elevated) 0.22f else 0.14f, alphaBoost)
+        val topAlpha = when {
+            dialogStrong && light -> 182
+            dialogStrong -> 142
+            elevated && light -> 166
+            elevated -> 108
+            light -> 132
+            else -> 64
+        }
+        val botAlpha = when {
+            dialogStrong && light -> 164
+            dialogStrong -> 122
+            elevated && light -> 148
+            elevated -> 88
+            light -> 114
+            else -> 46
+        }
+        val accentRatio = when {
+            dialogStrong -> 0.16f
+            elevated -> 0.14f
+            else -> 0.10f
+        }
+        val c1 = LayoutMetrics.blendWithAccent(topCol, accentColor, accentRatio * 0.65f, topAlpha)
+        val c2 = LayoutMetrics.withAlpha(botCol, botAlpha)
+        val c3 = LayoutMetrics.blendWithAccent(botCol, accentColor, accentRatio, ((topAlpha + botAlpha) / 2))
         return intArrayOf(c1, c2, c3)
     }
     fun getTileSizeSpec(key: String?): TileSizeSpec = sizeMap[key] ?: sizeMap["medium"] ?: TILE_SIZES.first()

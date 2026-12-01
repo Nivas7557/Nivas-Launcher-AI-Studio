@@ -398,8 +398,8 @@ class MainActivity : Activity() {
             nudgeParams.leftMargin = (profileGroup?.right ?: LayoutMetrics.dp(this@MainActivity, 180)) + LayoutMetrics.dp(this@MainActivity, 12)
             nudgeView.requestLayout()
         }
-        setContentView(rootLayout)
         syncAppShelf(allowFocusRestore = true)
+        setContentView(rootLayout)
     }
     // Populates hidden apps and handles restoring apps back to the visible home shelf.
     private fun openHiddenRibbon() {
