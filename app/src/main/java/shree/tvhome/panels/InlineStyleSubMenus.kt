@@ -1,5 +1,5 @@
 // Important instructions:
-// - Render single-row horizontal sub-menus with generous unclipped focus padding, batched live previews, and smooth horizontal centering.
+// - Render single-row horizontal sub-menus with dynamic 2-column preset width, generous unclipped focus padding, batched live previews, and smooth horizontal centering.
 // - Never strobe/revert between adjacent sibling focus moves or shake the parent drawer on click.
 
 package shree.tvhome.panels
@@ -48,12 +48,22 @@ object InlineStyleSubMenus {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = fillViewport
-            clipChildren = true
+            clipChildren = false
             clipToPadding = false
-            val hPad = LayoutMetrics.dp(ctx, 10)
-            val vPad = LayoutMetrics.dp(ctx, 7)
+            val hPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 8, maxDp = 12, horizontal = true)
+            val vPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.010f, minDp = 7, maxDp = 10, horizontal = false)
             setPadding(hPad, vPad, hPad, vPad)
         }
+
+    private fun centerChildInStrip(hScroll: HorizontalScrollView, target: View, smooth: Boolean) {
+        val applyScroll = {
+            if (target.isAttachedToWindow && hScroll.width > 0 && target.width > 0) {
+                val destX = maxOf(0, target.left - (hScroll.width - target.width) / 2)
+                if (smooth) hScroll.smoothScrollTo(destX, 0) else hScroll.scrollTo(destX, 0)
+            }
+        }
+        if (hScroll.width > 0 && target.width > 0) applyScroll() else hScroll.post { applyScroll() }
+    }
 
     // Creates a frosted sub-menu box with crisp Left/Right instructions and strictly clipped rounded frame.
     fun createContainer(ctx: Context, settings: AppSettings): LinearLayout =
@@ -97,7 +107,7 @@ object InlineStyleSubMenus {
                 override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncContainerBg) }
             })
             addView(TextView(ctx).apply {
-                text = "◄  Left/Right preview • OK apply • Up/Down close  ►"
+                text = "◄  Left/Right preview • OK save • Up/Down close  ►"
                 textSize = 7.4f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
@@ -157,11 +167,9 @@ object InlineStyleSubMenus {
                 isFocusable = true
                 isClickable = true
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 4f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.05f, 6f)
                     if (f) {
-                        hScroll.post {
-                            hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0)
-                        }
+                        centerChildInStrip(hScroll, v, smooth = true)
                         if (getCurrent() != key) onPreview(key)
                     }
                     refreshButtons()
@@ -187,23 +195,20 @@ object InlineStyleSubMenus {
         return {
             val savedKey = getCommitted()
             val target = buttons.find { it.first == savedKey }?.second ?: buttons.firstOrNull()?.second
-            if (target != null) {
-                hScroll.post {
-                    hScroll.smoothScrollTo(maxOf(0, target.left - (hScroll.width - target.width) / 2), 0)
-                }
-            }
+            if (target != null) centerChildInStrip(hScroll, target, smooth = false)
             target
         }
     }
 
-    // Builds an inline horizontal scrollable sub-menu of Mood Presets + Save Current Look + offline SQLite custom presets.
+    // Builds an inline horizontal scrollable sub-menu of Mood Presets (exact 2-card fit) + Save Current Look + offline SQLite presets.
     fun populateMoodPresets(
         ctx: Context,
         box: LinearLayout,
         settings: AppSettings,
         gapH: Int,
         onCommitBaseline: () -> Unit,
-        onLiveRefresh: () -> Unit
+        onLiveRefresh: () -> Unit,
+        onCommitClose: () -> Unit
     ): Pair<() -> Unit, () -> View?> {
         val cacheRepo = LauncherCacheRepository.getInstance(ctx)
         val hScroll = createScrollStrip(ctx, fillViewport = false)
@@ -214,11 +219,39 @@ object InlineStyleSubMenus {
             clipToPadding = false
         }
 
-        val cardW = LayoutMetrics.dynamicSpace(ctx, ratio = 0.105f, minDp = 94, maxDp = 122, horizontal = true)
-        val previewH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.040f, minDp = 28, maxDp = 38, horizontal = false)
+        val cardGap = maxOf(gapH, hScroll.paddingRight)
+        val screenW = ctx.resources.displayMetrics.widthPixels
+        val drawerMinW = LayoutMetrics.dp(ctx, Themes.PANEL_MIN_WIDTH_DP)
+        val estDrawerW = maxOf(drawerMinW, (screenW * (settings.panelWidthPct / 100f)).toInt())
+        val drawerPadH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.014f, minDp = 10, maxDp = 20, horizontal = true)
+        val boxPadH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.005f, minDp = 4, maxDp = 6, horizontal = true)
+        val estInnerW = (estDrawerW - drawerPadH * 3 - boxPadH * 2 - hScroll.paddingLeft - hScroll.paddingRight)
+            .coerceAtLeast(LayoutMetrics.dp(ctx, 150))
+        var cardW = ((estInnerW - cardGap) / 2).coerceAtLeast(LayoutMetrics.dp(ctx, 72))
+
+        val previewH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.036f, minDp = 24, maxDp = 34, horizontal = false)
         val cardPadH = LayoutMetrics.dp(ctx, 6)
-        val cardPadV = LayoutMetrics.dp(ctx, 6)
+        val cardPadV = LayoutMetrics.dp(ctx, 5)
         val cards = ArrayList<Triple<String, LinearLayout, () -> Unit>>()
+
+        hScroll.addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
+            val innerW = (right - left) - hScroll.paddingLeft - hScroll.paddingRight
+            if (innerW > cardGap * 2) {
+                val nextW = ((innerW - cardGap) / 2).coerceAtLeast(LayoutMetrics.dp(ctx, 72))
+                if (nextW != cardW) {
+                    cardW = nextW
+                    for (i in 0 until row.childCount) {
+                        val child = row.getChildAt(i)
+                        val lp = child.layoutParams
+                        if (lp != null && lp.width != cardW) {
+                            lp.width = cardW
+                            child.layoutParams = lp
+                        }
+                    }
+                    row.requestLayout()
+                }
+            }
+        }
 
         fun appendMoodCard(
             key: String,
@@ -229,7 +262,6 @@ object InlineStyleSubMenus {
             accentKey: String,
             motionKey: String,
             sceneKey: String,
-            insertBeforeSave: Boolean = false,
             onApply: () -> Unit,
             onLongClick: (() -> Boolean)? = null
         ) {
@@ -254,14 +286,14 @@ object InlineStyleSubMenus {
 
             val titleTv = TextView(ctx).apply {
                 text = title
-                textSize = 9.0f
+                textSize = 8.8f
                 typeface = Typeface.DEFAULT_BOLD
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
             val subTv = TextView(ctx).apply {
                 text = subtitle
-                textSize = 7.2f
+                textSize = 7.0f
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -284,7 +316,7 @@ object InlineStyleSubMenus {
                 isFocusable = true
                 isClickable = true
                 addView(previewArt, LinearLayout.LayoutParams(-1, previewH).apply {
-                    bottomMargin = LayoutMetrics.dp(ctx, 5)
+                    bottomMargin = LayoutMetrics.dp(ctx, 4)
                 })
                 addView(metaRow, LinearLayout.LayoutParams(-1, -2))
             }
@@ -313,11 +345,9 @@ object InlineStyleSubMenus {
             syncVisual()
 
             card.setOnFocusChangeListener { v, f ->
-                AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 4f)
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
                 if (f) {
-                    hScroll.post {
-                        hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0)
-                    }
+                    centerChildInStrip(hScroll, v, smooth = true)
                     // Batch all 5 visual writes so styleListeners fire cleanly once without flashing!
                     val needsChange = settings.tileColor != tileTheme ||
                         settings.accentColor != pAccentSpec.color ||
@@ -340,6 +370,7 @@ object InlineStyleSubMenus {
             card.setOnClickListener {
                 onApply()
                 cards.forEach { it.third() }
+                onCommitClose()
             }
             if (onLongClick != null) {
                 card.setOnLongClickListener { onLongClick() }
@@ -347,7 +378,7 @@ object InlineStyleSubMenus {
 
             cards.add(Triple(key, card, syncVisual))
             val lp = LinearLayout.LayoutParams(cardW, -2).apply { rightMargin = gapH }
-            if (insertBeforeSave) row.addView(card, lp) else row.addView(card, lp)
+            row.addView(card, lp)
         }
 
         MoodPresets.PRESETS.forEach { preset ->
@@ -378,8 +409,8 @@ object InlineStyleSubMenus {
             isClickable = true
         }
         val saveIcon = FrameLayout(ctx).apply {
-            val sz = LayoutMetrics.dp(ctx, 26)
-            val gSz = LayoutMetrics.dp(ctx, 14)
+            val sz = LayoutMetrics.dp(ctx, 24)
+            val gSz = LayoutMetrics.dp(ctx, 13)
             val st = PanelSurfaceKit.resolveIconBadgeStyle("sparkle", settings.accentColor)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -387,17 +418,17 @@ object InlineStyleSubMenus {
                 setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(st.primary, 150))
             }
             addView(VectorGlyphDesign(ctx, "sparkle", st.primary, st.secondary), FrameLayout.LayoutParams(gSz, gSz, Gravity.CENTER))
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { bottomMargin = LayoutMetrics.dp(ctx, 4) }
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { bottomMargin = LayoutMetrics.dp(ctx, 3) }
         }
         val saveTitle = TextView(ctx).apply {
             text = "+ Save Look"
-            textSize = 9.0f
+            textSize = 8.8f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
         val saveSub = TextView(ctx).apply {
             text = "Save Offline"
-            textSize = 7.2f
+            textSize = 7.0f
             gravity = Gravity.CENTER
         }
         saveCard.addView(saveIcon)
@@ -418,10 +449,8 @@ object InlineStyleSubMenus {
         }
         syncSaveVisual()
         saveCard.setOnFocusChangeListener { v, f ->
-            AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 4f)
-            if (f) {
-                hScroll.post { hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0) }
-            }
+            AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+            if (f) centerChildInStrip(hScroll, v, smooth = true)
             syncSaveVisual()
         }
         val bindCustomCard: (shree.tvhome.core.db.UserPresetEntity) -> Unit = { entity ->
@@ -461,9 +490,7 @@ object InlineStyleSubMenus {
             }
         }
         cards.add(Triple("_save_look", saveCard, syncSaveVisual))
-        row.addView(saveCard, LinearLayout.LayoutParams(cardW, previewH + LayoutMetrics.dp(ctx, 30)).apply {
-            rightMargin = gapH
-        })
+        row.addView(saveCard, LinearLayout.LayoutParams(cardW, previewH + LayoutMetrics.dp(ctx, 28)))
 
         cacheRepo.loadCustomPresetsAsync { savedList ->
             if (!row.isAttachedToWindow) return@loadCustomPresetsAsync
@@ -477,9 +504,7 @@ object InlineStyleSubMenus {
         val findActive: () -> View? = {
             val matchedKey = MoodPresets.findMatchingPreset(settings)?.key
             val target = cards.find { it.first == matchedKey }?.second ?: cards.firstOrNull()?.second
-            if (target != null) {
-                hScroll.post { hScroll.smoothScrollTo(maxOf(0, target.left - (hScroll.width - target.width) / 2), 0) }
-            }
+            if (target != null) centerChildInStrip(hScroll, target, smooth = false)
             target
         }
         return syncAll to findActive
@@ -493,6 +518,7 @@ object InlineStyleSubMenus {
         optH: Int,
         gapH: Int,
         getCommittedColor: () -> Int,
+        onLiveRefresh: () -> Unit,
         onCommit: (Int, String) -> Unit
     ): Pair<() -> Unit, () -> View?> {
         val hScroll = createScrollStrip(ctx, fillViewport = true)
@@ -502,7 +528,7 @@ object InlineStyleSubMenus {
             clipChildren = false
             clipToPadding = false
         }
-        val orbSize = minOf(optH, LayoutMetrics.dp(ctx, 34))
+        val orbSize = minOf(optH, LayoutMetrics.dp(ctx, 32))
         val swatches = ArrayList<Pair<Int, View>>()
         val syncSwatches: () -> Unit = { swatches.forEach { (_, v) -> v.invalidate() } }
 
@@ -537,14 +563,15 @@ object InlineStyleSubMenus {
                 isFocusable = true
                 isClickable = true
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.08f, 4f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.10f, 6f)
                     if (f) {
-                        hScroll.post { hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0) }
+                        centerChildInStrip(hScroll, v, smooth = true)
                         if (settings.accentColor != spec.color) {
                             settings.batchUpdate {
                                 settings.accentName = spec.label
                                 settings.accentColor = spec.color
                             }
+                            onLiveRefresh()
                         }
                     }
                     syncSwatches()
@@ -554,6 +581,7 @@ object InlineStyleSubMenus {
                         settings.accentName = spec.label
                         settings.accentColor = spec.color
                     }
+                    onLiveRefresh()
                     onCommit(spec.color, spec.label)
                     syncSwatches()
                 }
@@ -568,9 +596,7 @@ object InlineStyleSubMenus {
         val findSaved: () -> View? = {
             val col = getCommittedColor()
             val target = swatches.find { it.first == col }?.second ?: swatches.firstOrNull()?.second
-            if (target != null) {
-                hScroll.post { hScroll.smoothScrollTo(maxOf(0, target.left - (hScroll.width - target.width) / 2), 0) }
-            }
+            if (target != null) centerChildInStrip(hScroll, target, smooth = false)
             target
         }
         return syncSwatches to findSaved
@@ -584,6 +610,7 @@ object InlineStyleSubMenus {
         optH: Int,
         gapH: Int,
         getCommittedMotion: () -> String,
+        onLiveRefresh: () -> Unit,
         onCommit: (String) -> Unit
     ): Pair<() -> Unit, () -> View?> {
         val hScroll = createScrollStrip(ctx, fillViewport = false)
@@ -620,17 +647,19 @@ object InlineStyleSubMenus {
                 isFocusable = true
                 isClickable = true
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 4f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.05f, 6f)
                     if (f) {
-                        hScroll.post { hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0) }
+                        centerChildInStrip(hScroll, v, smooth = true)
                         if (settings.motionStyle != spec.key) {
                             settings.motionStyle = spec.key
+                            onLiveRefresh()
                         }
                     }
                     syncButtons()
                 }
                 setOnClickListener {
                     settings.motionStyle = spec.key
+                    onLiveRefresh()
                     onCommit(spec.key)
                     syncButtons()
                 }
@@ -646,9 +675,7 @@ object InlineStyleSubMenus {
         val findSaved: () -> View? = {
             val m = getCommittedMotion()
             val target = buttons.find { it.first == m }?.second ?: buttons.firstOrNull()?.second
-            if (target != null) {
-                hScroll.post { hScroll.smoothScrollTo(maxOf(0, target.left - (hScroll.width - target.width) / 2), 0) }
-            }
+            if (target != null) centerChildInStrip(hScroll, target, smooth = false)
             target
         }
         return syncButtons to findSaved
@@ -662,6 +689,7 @@ object InlineStyleSubMenus {
         optH: Int,
         gapH: Int,
         getCommittedTheme: () -> String,
+        onLiveRefresh: () -> Unit,
         onCommit: (String) -> Unit
     ): Pair<() -> Unit, () -> View?> {
         val hScroll = createScrollStrip(ctx, fillViewport = false)
@@ -671,7 +699,7 @@ object InlineStyleSubMenus {
             clipChildren = false
             clipToPadding = false
         }
-        val orbSize = minOf(optH, LayoutMetrics.dp(ctx, 34))
+        val orbSize = minOf(optH, LayoutMetrics.dp(ctx, 32))
         val orbs = ArrayList<Pair<String, View>>()
         val syncOrbs: () -> Unit = { orbs.forEach { (_, v) -> v.invalidate() } }
 
@@ -706,17 +734,19 @@ object InlineStyleSubMenus {
                 isFocusable = true
                 isClickable = true
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.08f, 4f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.10f, 6f)
                     if (f) {
-                        hScroll.post { hScroll.smoothScrollTo(maxOf(0, v.left - (hScroll.width - v.width) / 2), 0) }
+                        centerChildInStrip(hScroll, v, smooth = true)
                         if (settings.tileColor != theme.key) {
                             settings.tileColor = theme.key
+                            onLiveRefresh()
                         }
                     }
                     syncOrbs()
                 }
                 setOnClickListener {
                     settings.tileColor = theme.key
+                    onLiveRefresh()
                     onCommit(theme.key)
                     syncOrbs()
                 }
@@ -731,9 +761,7 @@ object InlineStyleSubMenus {
         val findSaved: () -> View? = {
             val t = getCommittedTheme()
             val target = orbs.find { it.first == t }?.second ?: orbs.firstOrNull()?.second
-            if (target != null) {
-                hScroll.post { hScroll.smoothScrollTo(maxOf(0, target.left - (hScroll.width - target.width) / 2), 0) }
-            }
+            if (target != null) centerChildInStrip(hScroll, target, smooth = false)
             target
         }
         return syncOrbs to findSaved

@@ -1,6 +1,6 @@
 // Important instructions:
 // - Read smart modes and live scenes directly from LiveBackdrop (single source of truth).
-// - Support focus live preview with click-to-commit and dynamic spacing without hardcoded paddings or requestFocus().
+// - Support focus live preview with click-to-commit and in-place photo control updates (zero panel rebuilds or removeAllViews).
 package shree.tvhome.panels
 
 import android.content.Context
@@ -20,7 +20,7 @@ import shree.tvhome.core.Themes
 import shree.tvhome.design.VectorGlyphDesign
 
 object WallpaperPanel {
-    // Builds smart modes, live scenes, custom gallery photo options, and zoom/pan pills.
+    // Builds smart modes, live scenes, persistent custom photo controls (toggled in-place), and zoom/pan pills.
     fun build(
         ctx: Context,
         panel: LinearLayout,
@@ -28,7 +28,7 @@ object WallpaperPanel {
         onLiveUpdate: () -> Unit,
         onPickNewImage: () -> Unit,
         onDone: () -> Unit
-    ) {
+    ): PanelSurfaceKit.PanelLifecycle {
         panel.clipChildren = false
         panel.clipToPadding = false
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 12, horizontal = true)
@@ -36,12 +36,12 @@ object WallpaperPanel {
         val smartCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.072f, minDp = 46, maxDp = 62, horizontal = false)
         val sceneCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.066f, minDp = 42, maxDp = 58, horizontal = false)
         val pillH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.052f, minDp = 32, maxDp = 44, horizontal = false)
+
         var savedWallpaper = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
         var savedMode = settings.liveWallpaperMode
-        val hasCustomImage = savedWallpaper != null
-        val curMode = settings.liveWallpaperMode
-        var currentSelectedMode = curMode
-        var currentHasCustom = hasCustomImage
+        var currentHasCustom = savedWallpaper != null
+        var currentSelectedMode = savedMode
+
         val selectableCards = ArrayList<Triple<String, LinearLayout, IntArray>>()
         val refreshSelectableCards = {
             selectableCards.forEach { (key, card, colors) ->
@@ -50,6 +50,10 @@ object WallpaperPanel {
                 card.findViewWithTag<View>("sel_check")?.visibility = if (isSel) View.VISIBLE else View.GONE
             }
         }
+
+        lateinit var pickCard: LinearLayout
+        lateinit var photoControlsBox: LinearLayout
+        lateinit var syncPhotoSection: () -> Unit
 
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "SMART DYNAMIC MODES")
         LiveBackdrop.SMART_MODES.chunked(2).forEach { modePair ->
@@ -78,6 +82,7 @@ object WallpaperPanel {
                     settings.liveWallpaperMode = spec.key
                     onLiveUpdate()
                     refreshSelectableCards()
+                    syncPhotoSection()
                 }
                 selectableCards.add(Triple(spec.key, card, spec.swatch))
                 autoRow.addView(
@@ -89,6 +94,7 @@ object WallpaperPanel {
             }
             panel.addView(autoRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
         }
+
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "LIVE CANVAS SCENES")
         LiveBackdrop.SCENES.chunked(2).forEach { scenePair ->
             val row = LinearLayout(ctx).apply {
@@ -123,6 +129,7 @@ object WallpaperPanel {
                     settings.liveWallpaperMode = spec.key
                     onLiveUpdate()
                     refreshSelectableCards()
+                    syncPhotoSection()
                 }
                 selectableCards.add(Triple(spec.key, card, spec.swatch))
                 val p = LinearLayout.LayoutParams(0, sceneCardH, 1f).apply {
@@ -132,62 +139,100 @@ object WallpaperPanel {
             }
             panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
         }
+
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "CUSTOM GALLERY PHOTO")
-        val pickCard = makeVisualCard(
+        val pickCardColors = intArrayOf(Color.argb(95, 58, 128, 225), Color.argb(65, 32, 62, 138))
+        pickCard = makeVisualCard(
             ctx, settings, "image", "Choose Photo",
             settings.wpScaleMode,
-            intArrayOf(Color.argb(95, 58, 128, 225), Color.argb(65, 32, 62, 138)),
-            hasCustomImage
+            pickCardColors,
+            currentHasCustom
         ) {
             onPickNewImage()
         }
         panel.addView(pickCard, LinearLayout.LayoutParams(-1, sceneCardH).apply { bottomMargin = gapV })
-        if (hasCustomImage) {
+
+        // Persistent container for photo calibration controls, toggled cleanly in-place without rebuilding views.
+        photoControlsBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            visibility = if (currentHasCustom) View.VISIBLE else View.GONE
+        }
+
+        val auraCardColors = intArrayOf(Color.argb(95, 42, 162, 225), Color.argb(55, 28, 52, 108))
+        lateinit var auraCard: LinearLayout
+        auraCard = makeVisualCard(
+            ctx, settings, if (settings.photoWeatherAura) "sparkle" else "eye",
+            "Weather Aura",
+            if (settings.photoWeatherAura) "Active • Dynamic Sky" else "Paused",
+            auraCardColors,
+            settings.photoWeatherAura
+        ) {
+            settings.photoWeatherAura = !settings.photoWeatherAura
+            onLiveUpdate()
+            syncPhotoSection()
+        }
+        photoControlsBox.addView(auraCard, LinearLayout.LayoutParams(-1, sceneCardH).apply { bottomMargin = gapV })
+
+        PanelSurfaceKit.addSectionHeader(ctx, photoControlsBox, settings, "PHOTO FIT & ZOOM")
+        val fitFillPills = addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("Fit", "Fill")) { idx ->
+            settings.wpScaleMode = if (idx == 0) "fit" else "width"
+            onLiveUpdate()
+            syncPhotoSection()
+        }
+        addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("Zoom -", "Reset", "Zoom +")) { idx ->
+            var z = settings.wpZoom
+            z = when (idx) {
+                0 -> maxOf(1.0f, z - 0.1f)
+                1 -> 1.08f
+                else -> minOf(2.2f, z + 0.1f)
+            }
+            settings.wpZoom = z
+            onLiveUpdate()
+        }
+        addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("⬅", "⬆", "⬇", "➡")) { idx ->
+            var ox = settings.wpOffsetX
+            var oy = settings.wpOffsetY
+            val step = LayoutMetrics.dynamicSpace(ctx, ratio = 0.02f, minDp = 16, maxDp = 32, horizontal = true)
+            when (idx) {
+                0 -> ox -= step
+                1 -> oy -= step
+                2 -> oy += step
+                else -> ox += step
+            }
+            settings.wpOffsetX = ox
+            settings.wpOffsetY = oy
+            onLiveUpdate()
+        }
+        panel.addView(photoControlsBox, LinearLayout.LayoutParams(-1, -2))
+
+        syncPhotoSection = {
+            val customActive = currentHasCustom
+            photoControlsBox.visibility = if (customActive) View.VISIBLE else View.GONE
+            pickCard.findViewWithTag<TextView>("card_sub")?.text = settings.wpScaleMode
+            pickCard.findViewWithTag<View>("sel_check")?.visibility = if (customActive) View.VISIBLE else View.GONE
+            pickCard.background = cardBg(ctx, pickCard.hasFocus(), customActive, pickCardColors, settings.accentColor)
+
             val auraOn = settings.photoWeatherAura
-            val auraCard = makeVisualCard(
-                ctx, settings, if (auraOn) "sparkle" else "eye",
-                "Weather Aura",
-                if (auraOn) "Active • Dynamic Sky" else "Paused",
-                intArrayOf(Color.argb(95, 42, 162, 225), Color.argb(55, 28, 52, 108)),
-                auraOn
-            ) {
-                settings.photoWeatherAura = !auraOn
-                onLiveUpdate()
-                rebuild(ctx, panel, settings, onLiveUpdate, onPickNewImage, onDone)
-            }
-            panel.addView(auraCard, LinearLayout.LayoutParams(-1, sceneCardH).apply { bottomMargin = gapV })
-            PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "PHOTO FIT & ZOOM")
-            val curScaleMode = settings.wpScaleMode
-            addPillRow(ctx, panel, settings, pillH, gapH, listOf("Fit", "Fill"), listOf(curScaleMode == "fit", curScaleMode == "width")) { idx ->
-                settings.wpScaleMode = if (idx == 0) "fit" else "width"
-                onLiveUpdate()
-                rebuild(ctx, panel, settings, onLiveUpdate, onPickNewImage, onDone)
-            }
-            addPillRow(ctx, panel, settings, pillH, gapH, listOf("Zoom -", "Reset", "Zoom +"), listOf(false, false, false)) { idx ->
-                var z = settings.wpZoom
-                z = when (idx) {
-                    0 -> maxOf(1.0f, z - 0.1f)
-                    1 -> 1.08f
-                    else -> minOf(2.2f, z + 0.1f)
-                }
-                settings.wpZoom = z
-                onLiveUpdate()
-            }
-            addPillRow(ctx, panel, settings, pillH, gapH, listOf("⬅", "⬆", "⬇", "➡"), listOf(false, false, false, false)) { idx ->
-                var ox = settings.wpOffsetX
-                var oy = settings.wpOffsetY
-                val step = LayoutMetrics.dynamicSpace(ctx, ratio = 0.02f, minDp = 16, maxDp = 32, horizontal = true)
-                when (idx) {
-                    0 -> ox -= step
-                    1 -> oy -= step
-                    2 -> oy += step
-                    else -> ox += step
-                }
-                settings.wpOffsetX = ox
-                settings.wpOffsetY = oy
-                onLiveUpdate()
+            val auraStyle = PanelSurfaceKit.resolveIconBadgeStyle(if (auraOn) "sparkle" else "eye", settings.accentColor)
+            auraCard.findViewWithTag<VectorGlyphDesign>("card_glyph")?.setIcon(auraStyle.glyphKey, auraStyle.primary, auraStyle.secondary)
+            auraCard.findViewWithTag<TextView>("card_sub")?.text = if (auraOn) "Active • Dynamic Sky" else "Paused"
+            auraCard.findViewWithTag<View>("sel_check")?.visibility = if (auraOn) View.VISIBLE else View.GONE
+            auraCard.background = cardBg(ctx, auraCard.hasFocus(), auraOn, auraCardColors, settings.accentColor)
+
+            val normalText = Themes.getPrimaryTextColor(settings.tileColor)
+            val activeText = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+            val scaleMode = settings.wpScaleMode
+            fitFillPills.forEachIndexed { i, tv ->
+                val sel = (i == 0 && scaleMode == "fit") || (i == 1 && scaleMode == "width")
+                tv.tag = sel
+                tv.background = pillBg(ctx, tv.hasFocus(), sel, settings.accentColor, settings.tileColor)
+                tv.setTextColor(if (tv.hasFocus() || sel) activeText else normalText)
             }
         }
+        syncPhotoSection()
+
         val activeCol = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
         val donePill = TextView(ctx).apply {
             text = "✓  Apply & Back"
@@ -199,7 +244,7 @@ object WallpaperPanel {
             isClickable = true
             background = pillBg(ctx, false, true, settings.accentColor, settings.tileColor)
             setOnFocusChangeListener { v, f ->
-                AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 3f)
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
                 v.background = pillBg(ctx, f, true, settings.accentColor, settings.tileColor)
             }
             setOnClickListener { onDone() }
@@ -208,35 +253,38 @@ object WallpaperPanel {
             topMargin = gapV
             bottomMargin = gapV * 3
         })
-        // Revert any unconfirmed focus preview when leaving the panel.
+
+        val revertUncommittedIfNeeded = {
+            val nowWp = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
+            if (nowWp != savedWallpaper || settings.liveWallpaperMode != savedMode) {
+                if (savedWallpaper != null) {
+                    settings.prefs.edit().putString(AppSettings.PREF_WALLPAPER, savedWallpaper).apply()
+                } else {
+                    settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
+                }
+                settings.liveWallpaperMode = savedMode
+                onLiveUpdate()
+            }
+        }
+
         panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
-            override fun onViewDetachedFromWindow(v: View) {
-                val nowWp = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
-                if (nowWp != savedWallpaper || settings.liveWallpaperMode != savedMode) {
-                    if (savedWallpaper != null) {
-                        settings.prefs.edit().putString(AppSettings.PREF_WALLPAPER, savedWallpaper).apply()
-                    } else {
-                        settings.prefs.edit().remove(AppSettings.PREF_WALLPAPER).apply()
-                    }
-                    settings.liveWallpaperMode = savedMode
-                    onLiveUpdate()
-                }
-            }
+            override fun onViewDetachedFromWindow(v: View) { revertUncommittedIfNeeded() }
         })
-    }
 
-    // Rebuilds panel options in-place after committing a selection.
-    private fun rebuild(
-        ctx: Context,
-        panel: LinearLayout,
-        settings: AppSettings,
-        onLive: () -> Unit,
-        onPick: () -> Unit,
-        onDone: () -> Unit
-    ) {
-        panel.removeAllViews()
-        build(ctx, panel, settings, onLive, onPick, onDone)
+        return PanelSurfaceKit.PanelLifecycle(
+            onActivated = {
+                savedWallpaper = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
+                savedMode = settings.liveWallpaperMode
+                currentHasCustom = savedWallpaper != null
+                currentSelectedMode = savedMode
+                refreshSelectableCards()
+                syncPhotoSection()
+            },
+            onDeactivated = {
+                revertUncommittedIfNeeded()
+            }
+        )
     }
 
     // Creates a gradient scene/mode card with colorful VectorGlyphDesign badge and click-to-commit support.
@@ -260,7 +308,7 @@ object WallpaperPanel {
         isClickable = true
         background = cardBg(ctx, false, selected, gradColors, settings.accentColor)
         setOnFocusChangeListener { v, f ->
-            AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 4f)
+            AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
             if (f) onFocusPreview?.invoke()
             v.background = cardBg(ctx, f, findViewWithTag<View>("sel_check")?.visibility == View.VISIBLE, gradColors, settings.accentColor)
         }
@@ -281,7 +329,9 @@ object WallpaperPanel {
                 setStroke(LayoutMetrics.dp(ctx, 1), LayoutMetrics.withAlpha(badgeStyle.primary, 135))
             }
             addView(
-                VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary),
+                VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary).apply {
+                    tag = "card_glyph"
+                },
                 FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
             )
         }
@@ -298,6 +348,7 @@ object WallpaperPanel {
             isSingleLine = true
         })
         mid.addView(TextView(ctx).apply {
+            tag = "card_sub"
             text = sub
             textSize = 7.8f
             setTextColor(Color.argb(215, 235, 245, 255))
@@ -314,7 +365,7 @@ object WallpaperPanel {
         })
     }
 
-    // Adds a horizontal row of proportional adjustment pills (Fit/Fill, Zoom, Pan).
+    // Adds a horizontal row of proportional adjustment pills (Fit/Fill, Zoom, Pan) and returns the pill TextViews.
     private fun addPillRow(
         ctx: Context,
         panel: LinearLayout,
@@ -322,9 +373,8 @@ object WallpaperPanel {
         pillH: Int,
         gapH: Int,
         labels: List<String>,
-        selectedFlags: List<Boolean>,
         onClick: (Int) -> Unit
-    ) {
+    ): List<TextView> {
         val gapV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 10, horizontal = false)
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -333,29 +383,33 @@ object WallpaperPanel {
         }
         val normalText = Themes.getPrimaryTextColor(settings.tileColor)
         val activeText = Themes.getAdaptiveTextColor(intArrayOf(settings.accentColor), secondary = false)
+        val created = ArrayList<TextView>(labels.size)
         labels.forEachIndexed { i, txt ->
-            val sel = selectedFlags.getOrElse(i) { false }
             val pill = TextView(ctx).apply {
+                tag = false
                 text = txt
                 textSize = 9.5f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (sel) activeText else normalText)
+                setTextColor(normalText)
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true
-                background = pillBg(ctx, false, sel, settings.accentColor, settings.tileColor)
+                background = pillBg(ctx, false, false, settings.accentColor, settings.tileColor)
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 3f)
+                    val sel = v.tag as? Boolean ?: false
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
                     v.background = pillBg(ctx, f, sel, settings.accentColor, settings.tileColor)
                     setTextColor(if (f || sel) activeText else normalText)
                 }
                 setOnClickListener { onClick(i) }
             }
+            created.add(pill)
             row.addView(pill, LinearLayout.LayoutParams(0, pillH, 1f).apply {
                 if (i < labels.lastIndex) rightMargin = gapH
             })
         }
         panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
+        return created
     }
 
     private fun cardBg(ctx: Context, focused: Boolean, selected: Boolean, colors: IntArray, accent: Int) = GradientDrawable(

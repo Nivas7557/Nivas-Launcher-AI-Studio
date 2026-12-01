@@ -154,7 +154,7 @@ object QuickControlsPanel {
                 })
 
                 card.setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 4f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 7f)
                     syncTileColors()
                 }
                 card.setOnClickListener { onNavigate(tile.targetMode) }

@@ -145,7 +145,7 @@ object AppMenuDialogDesign {
                 }
                 syncCardBg()
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 4f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.035f, 7f)
                     syncCardBg()
                 }
                 setOnClickListener { onClick() }

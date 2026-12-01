@@ -1,6 +1,6 @@
 // Important instructions:
 // - Discover network transport, IP, gateway/DNS latency probes, and nearby Wi-Fi telemetry natively via OS APIs (zero hardcoded IPs or fallbacks).
-// - Support Android Q+ native Settings.Panel / System Wi-Fi settings and live BroadcastReceiver updates while preserving glass cards.
+// - Reuse persistent metric/hint/SSID row views in-place across broadcasts so focus never resets and zero removeAllViews() rebuilds occur.
 
 package shree.tvhome.panels
 
@@ -46,9 +46,19 @@ object WifiPanel {
     const val REQ_WIFI_LOCATION = 201
     private val netExecutor = Executors.newSingleThreadExecutor()
 
-    // Builds live native network telemetry, OS Wi-Fi controls, and nearby Wi-Fi scanner.
+    private class WifiRowHolder(
+        val root: LinearLayout,
+        val nameTv: TextView,
+        val metaTv: TextView,
+        val arrowTv: TextView,
+        var ssid: String,
+        var isCurrent: Boolean,
+        var isSecured: Boolean
+    )
+
+    // Builds live native network telemetry, OS Wi-Fi controls, and in-place updated nearby Wi-Fi scanner.
     @Suppress("DEPRECATION")
-    fun build(ctx: Context, panel: LinearLayout, settings: AppSettings) {
+    fun build(ctx: Context, panel: LinearLayout, settings: AppSettings): PanelSurfaceKit.PanelLifecycle {
         val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         val initialSnap = DeviceSpecs.getActiveNetworkSnapshot(ctx)
         val initialWifiOn = try { wm?.isWifiEnabled == true } catch (_: Exception) { initialSnap.isWifi }
@@ -63,7 +73,7 @@ object WifiPanel {
             )
             setOnFocusChangeListener { v, f ->
                 val curOn = try { wm?.isWifiEnabled == true } catch (_: Exception) { false }
-                AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 4f)
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
                 v.background = PanelSurfaceKit.glassCardBg(
                     ctx, settings.accentColor, f || curOn, settings.tileColor
                 )
@@ -111,14 +121,95 @@ object WifiPanel {
         statusCard.addView(togglePill)
         panel.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
 
-        val dynamicListContainer = LinearLayout(ctx).apply {
+        // Persistent button row created once cleanly.
+        val btnRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        lateinit var renderDynamicWifiContent: () -> Unit
+        val refreshBtn = makeGlassBtn(ctx, settings, "🔄  Refresh Scan") {
+            val started = try { wm?.startScan() == true } catch (_: Exception) { false }
+            renderDynamicWifiContent()
+            Toast.makeText(
+                ctx,
+                if (started) "Scanning Wi-Fi networks..." else "Network status refreshed",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        btnRow.addView(refreshBtn, LinearLayout.LayoutParams(0, dp(ctx, 38), 1f).apply {
+            rightMargin = dp(ctx, 6)
+        })
+        val osPanelBtn = makeGlassBtn(ctx, settings, "⚙  System Wi-Fi") {
+            openNativeWifiPanel(ctx)
+        }
+        btnRow.addView(osPanelBtn, LinearLayout.LayoutParams(0, dp(ctx, 38), 1f))
+        panel.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 10) })
+
+        // Persistent metric card updated in-place.
+        val speedValTv = TextView(ctx).apply { textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(primaryCol) }
+        val ipValTv = TextView(ctx).apply {
+            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setTextColor(primaryCol)
+        }
+        val pingValTv = TextView(ctx).apply { textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(120, 245, 175)) }
+        val metricCard = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
+            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
+            visibility = View.GONE
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(ctx).apply { text = "LINK SPEED"; textSize = 8f; setTextColor(secondaryCol) })
+                addView(speedValTv)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(ctx).apply { text = "IP ADDRESS"; textSize = 8f; setTextColor(secondaryCol) })
+                addView(ipValTv)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(ctx).apply { text = "GATEWAY PING"; textSize = 8f; setTextColor(secondaryCol) })
+                addView(pingValTv)
+            }, LinearLayout.LayoutParams(0, -2, 0.85f))
+        }
+        panel.addView(metricCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 10) })
+
+        panel.addView(TextView(ctx).apply {
+            text = "NEARBY WI-FI NETWORKS"
+            textSize = 9f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(
+                if (Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)) primaryCol
+                else settings.accentColor
+            )
+            letterSpacing = 0.08f
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
+
+        val permBtn = makeGlassBtn(ctx, settings, "📍  Allow Location to Scan Wi-Fi") {
+            (ctx as? Activity)?.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQ_WIFI_LOCATION)
+        }.apply { visibility = View.GONE }
+        panel.addView(permBtn, LinearLayout.LayoutParams(-1, dp(ctx, 40)).apply { bottomMargin = dp(ctx, 8) })
+
+        val emptyHintTv = TextView(ctx).apply {
+            textSize = 9.5f
+            setTextColor(secondaryCol)
+            setPadding(dp(ctx, 4), dp(ctx, 8), dp(ctx, 4), dp(ctx, 8))
+            visibility = View.GONE
+        }
+        panel.addView(emptyHintTv, LinearLayout.LayoutParams(-1, -2))
+
+        val networksBox = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
         }
+        panel.addView(networksBox, LinearLayout.LayoutParams(-1, -2))
 
-        val renderDynamicWifiContent = {
-            dynamicListContainer.removeAllViews()
+        val rowPool = HashMap<String, WifiRowHolder>()
+        var lastProbeKey = ""
+
+        renderDynamicWifiContent = {
             val snap = DeviceSpecs.getActiveNetworkSnapshot(ctx)
             val curWifiOn = try { wm?.isWifiEnabled == true } catch (_: Exception) { snap.isWifi }
 
@@ -146,90 +237,41 @@ object WifiPanel {
             }
 
             if (snap.connected) {
-                val metricCard = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
-                    background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
-                }
-
-                val speedText = when {
+                metricCard.visibility = View.VISIBLE
+                speedValTv.text = when {
                     snap.linkSpeedMbps > 0 -> "${snap.linkSpeedMbps} Mbps"
                     snap.downstreamKbps >= 1000 -> "${snap.downstreamKbps / 1000} Mbps"
                     snap.downstreamKbps > 0 -> "${snap.downstreamKbps} kbps"
                     else -> "--"
                 }
-
-                val col1 = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                col1.addView(TextView(ctx).apply { text = "LINK SPEED"; textSize = 8f; setTextColor(secondaryCol) })
-                col1.addView(TextView(ctx).apply {
-                    text = speedText
-                    textSize = 11f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(primaryCol)
-                })
-                metricCard.addView(col1, LinearLayout.LayoutParams(0, -2, 1f))
-
-                val col2 = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                col2.addView(TextView(ctx).apply { text = "IP ADDRESS"; textSize = 8f; setTextColor(secondaryCol) })
-                col2.addView(TextView(ctx).apply {
-                    text = snap.ipAddress.ifBlank { "--" }
-                    textSize = 11f
-                    typeface = Typeface.DEFAULT_BOLD
-                    isSingleLine = true
-                    ellipsize = TextUtils.TruncateAt.END
-                    setTextColor(primaryCol)
-                })
-                metricCard.addView(col2, LinearLayout.LayoutParams(0, -2, 1f))
-
-                val col3 = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                col3.addView(TextView(ctx).apply { text = "GATEWAY PING"; textSize = 8f; setTextColor(secondaryCol) })
-                val pingTv = TextView(ctx).apply {
-                    text = if (snap.probeHosts.isEmpty()) "--" else "..."
-                    textSize = 11f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.rgb(120, 245, 175))
-                }
-                col3.addView(pingTv)
-                metricCard.addView(col3, LinearLayout.LayoutParams(0, -2, 0.85f))
-
-                if (snap.probeHosts.isNotEmpty()) {
+                ipValTv.text = snap.ipAddress.ifBlank { "--" }
+                val probeKey = "${snap.ssid}|${snap.ipAddress}|${snap.probeHosts.joinToString(",")}"
+                if (snap.probeHosts.isEmpty()) {
+                    pingValTv.text = "--"
+                } else if (probeKey != lastProbeKey) {
+                    lastProbeKey = probeKey
+                    pingValTv.text = "..."
                     netExecutor.execute {
                         val ms = DeviceSpecs.probeLiveLatencyMs(snap.probeHosts)
-                        pingTv.post {
-                            if (!pingTv.isAttachedToWindow) return@post
+                        pingValTv.post {
+                            if (!pingValTv.isAttachedToWindow) return@post
                             if (ms != null) {
-                                pingTv.text = "${ms}ms"
-                                pingTv.setTextColor(Color.rgb(120, 245, 175))
+                                pingValTv.text = "${ms}ms"
+                                pingValTv.setTextColor(Color.rgb(120, 245, 175))
                             } else {
-                                pingTv.text = if (snap.isValidated) "Online" else "No Route"
-                                pingTv.setTextColor(if (snap.isValidated) Color.rgb(120, 245, 175) else Color.rgb(255, 178, 92))
+                                pingValTv.text = if (snap.isValidated) "Online" else "No Route"
+                                pingValTv.setTextColor(if (snap.isValidated) Color.rgb(120, 245, 175) else Color.rgb(255, 178, 92))
                             }
                         }
                     }
                 }
-                dynamicListContainer.addView(metricCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 10) })
+            } else {
+                metricCard.visibility = View.GONE
             }
-
-            dynamicListContainer.addView(TextView(ctx).apply {
-                text = "NEARBY WI-FI NETWORKS"
-                textSize = 9f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(
-                    if (Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)) primaryCol
-                    else settings.accentColor
-                )
-                letterSpacing = 0.08f
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
 
             val hasLocPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
                 ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-
-            if (!hasLocPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val permBtn = makeGlassBtn(ctx, settings, "📍  Allow Location to Scan Wi-Fi") {
-                    (ctx as? Activity)?.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQ_WIFI_LOCATION)
-                }
-                dynamicListContainer.addView(permBtn, LinearLayout.LayoutParams(-1, dp(ctx, 40)).apply { bottomMargin = dp(ctx, 8) })
-            }
+            permBtn.visibility = if (!hasLocPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) View.VISIBLE else View.GONE
 
             @SuppressLint("MissingPermission")
             val results = if (hasLocPerm && curWifiOn) {
@@ -239,20 +281,28 @@ object WifiPanel {
                 .filter { !it.SSID.isNullOrBlank() }
                 .distinctBy { it.SSID }
                 .sortedByDescending { it.level }
+                .take(10)
 
             if (unique.isEmpty()) {
-                dynamicListContainer.addView(TextView(ctx).apply {
-                    text = when {
-                        !curWifiOn -> "Turn on Wi-Fi above or open System Network Panel to view networks."
-                        !hasLocPerm -> "Location permission is needed to list nearby Wi-Fi networks."
-                        else -> "No nearby networks found yet. Tap Refresh Scan above."
-                    }
-                    textSize = 9.5f
-                    setTextColor(secondaryCol)
-                    setPadding(dp(ctx, 4), dp(ctx, 8), dp(ctx, 4), dp(ctx, 8))
-                })
+                emptyHintTv.visibility = View.VISIBLE
+                emptyHintTv.text = when {
+                    !curWifiOn -> "Turn on Wi-Fi above or open System Network Panel to view networks."
+                    !hasLocPerm -> "Location permission is needed to list nearby Wi-Fi networks."
+                    else -> "No nearby networks found yet. Tap Refresh Scan above."
+                }
+                for (i in 0 until networksBox.childCount) {
+                    networksBox.getChildAt(i).visibility = View.GONE
+                }
             } else {
-                for (scan in unique.take(10)) {
+                emptyHintTv.visibility = View.GONE
+                val focusedSsid = (networksBox.findFocus()?.tag as? WifiRowHolder)?.ssid
+                val targetSsids = unique.map { it.SSID }.toHashSet()
+                val stale = rowPool.keys.filter { !targetSsids.contains(it) }
+                for (k in stale) {
+                    rowPool.remove(k)?.let { networksBox.removeView(it.root) }
+                }
+
+                unique.forEachIndexed { targetIdx, scan ->
                     val isCurrent = scan.SSID == snap.ssid && snap.isWifi
                     val isSecured = isSecuredNetwork(scan)
                     val bandLabel = when {
@@ -262,49 +312,68 @@ object WifiPanel {
                         else -> ""
                     }
                     val signalBars = WifiManager.calculateSignalLevel(scan.level, 4)
-                    val netRow = LinearLayout(ctx).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9))
-                        isFocusable = true
-                        background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, isCurrent, settings.tileColor)
-                        setOnFocusChangeListener { v, f ->
-                            AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 4f)
-                            v.background = PanelSurfaceKit.glassCardBg(
-                                ctx, settings.accentColor, f || isCurrent, settings.tileColor
-                            )
-                        }
-                        setOnClickListener {
-                            showGlossyWifiConnectDialog(ctx, settings, wm, scan.SSID, isSecured)
-                        }
-                    }
                     val prefixGlyph = if (isCurrent) "✓" else if (isSecured) "🔒" else "📶"
-                    netRow.addView(TextView(ctx).apply {
-                        text = "$prefixGlyph  ${scan.SSID}"
-                        textSize = 10.5f
-                        typeface = Typeface.DEFAULT_BOLD
-                        isSingleLine = true
-                        ellipsize = TextUtils.TruncateAt.END
-                        setTextColor(if (isCurrent) activeCol else primaryCol)
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
                     val metaStr = buildString {
                         if (bandLabel.isNotEmpty()) append(bandLabel).append(" • ")
                         append("${signalBars + 1}/4")
                     }
-                    netRow.addView(TextView(ctx).apply {
-                        text = metaStr
-                        textSize = 8.5f
-                        typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(if (isCurrent) activeCol else secondaryCol)
-                        setPadding(dp(ctx, 6), 0, dp(ctx, 6), 0)
-                    })
-                    netRow.addView(TextView(ctx).apply {
-                        text = "›"
-                        textSize = 14f
-                        typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(if (isCurrent) activeCol else secondaryCol)
-                    })
-                    dynamicListContainer.addView(netRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
+
+                    var holder = rowPool[scan.SSID]
+                    if (holder == null) {
+                        val nameTv = TextView(ctx).apply {
+                            textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
+                        }
+                        val metaTv = TextView(ctx).apply {
+                            textSize = 8.5f; typeface = Typeface.DEFAULT_BOLD; setPadding(dp(ctx, 6), 0, dp(ctx, 6), 0)
+                        }
+                        val arrowTv = TextView(ctx).apply { text = "›"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD }
+                        val netRow = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9))
+                            isFocusable = true
+                            addView(nameTv, LinearLayout.LayoutParams(0, -2, 1f))
+                            addView(metaTv)
+                            addView(arrowTv)
+                        }
+                        holder = WifiRowHolder(netRow, nameTv, metaTv, arrowTv, scan.SSID, isCurrent, isSecured)
+                        netRow.tag = holder
+                        netRow.setOnFocusChangeListener { v, f ->
+                            val h = v.tag as WifiRowHolder
+                            AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
+                            v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f || h.isCurrent, settings.tileColor)
+                        }
+                        netRow.setOnClickListener { v ->
+                            val h = v.tag as WifiRowHolder
+                            showGlossyWifiConnectDialog(ctx, settings, wm, h.ssid, h.isSecured)
+                        }
+                        rowPool[scan.SSID] = holder
+                    }
+
+                    holder.isCurrent = isCurrent
+                    holder.isSecured = isSecured
+                    holder.nameTv.text = "$prefixGlyph  ${scan.SSID}"
+                    holder.nameTv.setTextColor(if (isCurrent) activeCol else primaryCol)
+                    holder.metaTv.text = metaStr
+                    holder.metaTv.setTextColor(if (isCurrent) activeCol else secondaryCol)
+                    holder.arrowTv.setTextColor(if (isCurrent) activeCol else secondaryCol)
+                    holder.root.visibility = View.VISIBLE
+                    holder.root.background = PanelSurfaceKit.glassCardBg(
+                        ctx, settings.accentColor, holder.root.hasFocus() || isCurrent, settings.tileColor
+                    )
+
+                    val curIdx = networksBox.indexOfChild(holder.root)
+                    if (curIdx == -1) {
+                        networksBox.addView(holder.root, targetIdx.coerceAtMost(networksBox.childCount), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
+                    } else if (curIdx != targetIdx) {
+                        networksBox.removeView(holder.root)
+                        networksBox.addView(holder.root, targetIdx.coerceAtMost(networksBox.childCount))
+                    }
+                }
+
+                if (focusedSsid != null) {
+                    val fView = rowPool[focusedSsid]?.root
+                    if (fView != null && !fView.hasFocus()) fView.requestFocus()
                 }
             }
         }
@@ -316,44 +385,15 @@ object WifiPanel {
             } else {
                 val nowOn = try { wm?.isWifiEnabled == true } catch (_: Exception) { false }
                 val toggled = try { wm?.setWifiEnabled(!nowOn) == true } catch (_: Exception) { false }
-                if (toggled) {
-                    renderDynamicWifiContent()
-                } else {
-                    openNativeWifiPanel(ctx)
-                }
+                if (toggled) renderDynamicWifiContent() else openNativeWifiPanel(ctx)
             }
         }
 
-        val btnRow = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            clipChildren = false
-            clipToPadding = false
-        }
-        val refreshBtn = makeGlassBtn(ctx, settings, "🔄  Refresh Scan") {
-            val started = try { wm?.startScan() == true } catch (_: Exception) { false }
-            renderDynamicWifiContent()
-            Toast.makeText(
-                ctx,
-                if (started) "Scanning Wi-Fi networks..." else "Network status refreshed",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-        btnRow.addView(refreshBtn, LinearLayout.LayoutParams(0, dp(ctx, 38), 1f).apply {
-            rightMargin = dp(ctx, 6)
-        })
-
-        val osPanelBtn = makeGlassBtn(ctx, settings, "⚙  System Wi-Fi") {
-            openNativeWifiPanel(ctx)
-        }
-        btnRow.addView(osPanelBtn, LinearLayout.LayoutParams(0, dp(ctx, 38), 1f))
-        panel.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 10) })
-        panel.addView(dynamicListContainer, LinearLayout.LayoutParams(-1, -2))
         renderDynamicWifiContent()
 
-        // Keep panel live-synced with real OS Wi-Fi / Connectivity state changes while attached.
         val netReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (panel.isAttachedToWindow) renderDynamicWifiContent()
+                if (panel.isAttachedToWindow && panel.isShown) renderDynamicWifiContent()
             }
         }
         panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -380,6 +420,8 @@ object WifiPanel {
                 try { ctx.unregisterReceiver(netReceiver) } catch (_: Exception) {}
             }
         })
+
+        return PanelSurfaceKit.PanelLifecycle(onActivated = renderDynamicWifiContent)
     }
 
     private fun formatStatusSubtitle(snap: DeviceSpecs.NetworkSnapshot, wifiOn: Boolean): String {
@@ -424,7 +466,6 @@ object WifiPanel {
         Toast.makeText(ctx, "System Wi-Fi settings unavailable on this device", Toast.LENGTH_SHORT).show()
     }
 
-    // Prompts for credentials if secured and initiates connection natively across Android API levels.
     @Suppress("DEPRECATION")
     private fun showGlossyWifiConnectDialog(
         ctx: Context,
@@ -538,7 +579,7 @@ object WifiPanel {
         isClickable = true
         background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
         setOnFocusChangeListener { v, f ->
-            AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 4f)
+            AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
             v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
             setTextColor(if (f) activeCol else normalCol)
         }

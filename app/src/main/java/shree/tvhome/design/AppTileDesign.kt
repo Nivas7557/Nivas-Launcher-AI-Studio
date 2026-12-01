@@ -282,8 +282,8 @@ object AppTileDesign {
             val cropH = (maxY - minY + 1).toFloat()
             val trimRect = Rect(minX, minY, maxX + 1, maxY + 1)
 
-            val targetMaxW = bw * (if (isBoxedEmblem) 0.40f else 0.46f)
-            val targetMaxH = bh * (if (isBoxedEmblem) 0.60f else 0.66f)
+            val targetMaxW = bw * (if (isBoxedEmblem) 0.36f else 0.45f)
+            val targetMaxH = bh * (if (isBoxedEmblem) 0.56f else 0.65f)
             val scale = min(targetMaxW / cropW, targetMaxH / cropH)
             val drawW = cropW * scale
             val drawH = cropH * scale
@@ -441,25 +441,25 @@ object AppTileDesign {
             })
         }
 
-        if (isFav && !isHiddenMode) {
-            val starTv = TextView(ctx).apply {
-                text = "★"
-                textSize = 10f
-                setTextColor(Color.rgb(255, 206, 72))
-                gravity = Gravity.CENTER
-                setPadding(LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1))
-                background = GradientDrawable().apply {
-                    setColor(Color.argb(165, 12, 18, 36))
-                    cornerRadius = LayoutMetrics.dpF(ctx, 999f)
-                    setStroke(LayoutMetrics.dp(ctx, 1), Color.argb(110, 255, 212, 88))
-                }
+        val starTv = TextView(ctx).apply {
+            tag = "fav_star"
+            text = "★"
+            textSize = 10f
+            setTextColor(Color.rgb(255, 206, 72))
+            gravity = Gravity.CENTER
+            setPadding(LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(165, 12, 18, 36))
+                cornerRadius = LayoutMetrics.dpF(ctx, 999f)
+                setStroke(LayoutMetrics.dp(ctx, 1), Color.argb(110, 255, 212, 88))
             }
-            val m = LayoutMetrics.dp(ctx, 6)
-            bannerSurface.addView(starTv, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
-                topMargin = m
-                rightMargin = m
-            })
+            visibility = if (isFav && !isHiddenMode) View.VISIBLE else View.GONE
         }
+        val starMargin = LayoutMetrics.dp(ctx, 6)
+        bannerSurface.addView(starTv, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            topMargin = starMargin
+            rightMargin = starMargin
+        })
 
         val namePill = TextView(ctx).apply {
             tag = "tile_label"
@@ -472,6 +472,14 @@ object AppTileDesign {
             ellipsize = TextUtils.TruncateAt.END
             setPadding(LayoutMetrics.dp(ctx, 10), LayoutMetrics.dp(ctx, 3), LayoutMetrics.dp(ctx, 10), LayoutMetrics.dp(ctx, 3))
         }
+
+        val stateHolder = TileStateHolder(
+            isFav = isFav,
+            canMoveLeft = canMoveLeft,
+            canMoveRight = canMoveRight,
+            isHiddenMode = isHiddenMode
+        )
+        bannerSurface.setTag(TILE_STATE_TAG_KEY, stateHolder)
 
         val applyPillStyle = { focused: Boolean ->
             namePill.visibility = when (settings.nameplateMode) {
@@ -521,10 +529,10 @@ object AppTileDesign {
                 pkg = pkg,
                 label = label,
                 isFavRow = isFavRow,
-                isFav = isFav,
-                canMoveLeft = canMoveLeft,
-                canMoveRight = canMoveRight,
-                isHiddenMode = isHiddenMode,
+                isFav = stateHolder.isFav,
+                canMoveLeft = stateHolder.canMoveLeft,
+                canMoveRight = stateHolder.canMoveRight,
+                isHiddenMode = stateHolder.isHiddenMode,
                 onLaunch = { launchApp(ctx, pm, pkg) },
                 onToggleFav = { actions.onToggleFavorite(pkg, label) },
                 onMoveFav = { delta -> actions.onMoveFavorite(pkg, delta) },
@@ -538,7 +546,7 @@ object AppTileDesign {
             applyPillStyle(hasFocus)
         }
         root.setOnClickListener { v ->
-            if (isHiddenMode) {
+            if (stateHolder.isHiddenMode) {
                 openContextMenu()
             } else {
                 v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90L).withEndAction {
@@ -558,6 +566,36 @@ object AppTileDesign {
             } else false
         }
         return root
+    }
+
+    private const val TILE_STATE_TAG_KEY = 0x53485201
+
+    private data class TileStateHolder(
+        var isFav: Boolean,
+        var canMoveLeft: Boolean,
+        var canMoveRight: Boolean,
+        var isHiddenMode: Boolean
+    )
+
+    // Updates favorite badge, reorder flags, and banner size cleanly in-place without recreating tile views.
+    fun updateTileBinding(
+        tile: View,
+        settings: AppSettings,
+        isFav: Boolean,
+        canMoveLeft: Boolean,
+        canMoveRight: Boolean,
+        targetW: Int,
+        targetH: Int
+    ) {
+        val bannerSurface = tile.findViewWithTag<FocusAppGlowDesign>("banner_surface")
+        (bannerSurface?.getTag(TILE_STATE_TAG_KEY) as? TileStateHolder)?.let { holder ->
+            holder.isFav = isFav
+            holder.canMoveLeft = canMoveLeft
+            holder.canMoveRight = canMoveRight
+            bannerSurface.findViewWithTag<View>("fav_star")?.visibility =
+                if (isFav && !holder.isHiddenMode) View.VISIBLE else View.GONE
+        }
+        updateTileAppearance(tile, settings, targetW, targetH)
     }
 
     // Computes strict 16:9 banner height clamped comfortably inside tile total height.

@@ -312,30 +312,36 @@ class ClockWeatherCardDesign(
             dialog.dismiss()
             triggerWeatherRefresh(true)
         }
+        val headingTv = TextView(context).apply {
+            textSize = 9.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(if (isLight) primaryCol else settings.accentColor)
+            setPadding(0, 0, 0, gapV / 2)
+        }
+        suggestionsContainer.addView(headingTv)
+
+        data class CitySlot(
+            val btn: LinearLayout,
+            val nameTv: TextView,
+            val subTv: TextView,
+            var boundCity: Themes.CitySpec? = null
+        )
+        val slotPairs = ArrayList<Pair<LinearLayout, List<CitySlot>>>()
         val renderCityRows: (List<Themes.CitySpec>, String) -> Unit = { list, heading ->
-            suggestionsContainer.removeAllViews()
-            suggestionsContainer.addView(TextView(context).apply {
-                text = heading
-                textSize = 9.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (isLight) primaryCol else settings.accentColor)
-                setPadding(0, 0, 0, gapV / 2)
-            })
-            list.chunked(2).forEach { pair ->
-                val row = LinearLayout(context).apply { orientation = HORIZONTAL }
-                pair.forEachIndexed { colIdx, item ->
+            headingTv.text = heading
+            val chunks = list.chunked(2)
+            while (slotPairs.size < chunks.size) {
+                val row = LinearLayout(context).apply {
+                    orientation = HORIZONTAL
+                    clipChildren = false
+                    clipToPadding = false
+                }
+                val pairSlots = (0..1).map { colIdx ->
                     val nameTv = TextView(context).apply {
-                        text = item.name
-                        textSize = 10.5f
-                        typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(primaryCol)
+                        textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(primaryCol)
                     }
-                    val subStr = listOf(item.admin, item.country).filter { it.isNotBlank() }.joinToString(", ")
-                    val subTv = if (subStr.isNotEmpty()) TextView(context).apply {
-                        text = subStr
-                        textSize = 8.5f
-                        setTextColor(secondaryCol)
-                    } else null
+                    val subTv = TextView(context).apply { textSize = 8.5f; setTextColor(secondaryCol) }
+                    lateinit var slot: CitySlot
                     val rowBtn = LinearLayout(context).apply {
                         orientation = VERTICAL
                         isFocusable = true
@@ -347,23 +353,51 @@ class ClockWeatherCardDesign(
                             setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(primaryCol, 60))
                         }
                         setOnFocusChangeListener { v, f ->
+                            shree.tvhome.core.AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
                             nameTv.setTextColor(if (f) accentTextCol else primaryCol)
-                            subTv?.setTextColor(if (f) accentTextCol else secondaryCol)
+                            subTv.setTextColor(if (f) accentTextCol else secondaryCol)
                             v.background = GradientDrawable().apply {
                                 setColor(if (f) LayoutMetrics.withAlpha(settings.accentColor, 175) else LayoutMetrics.withAlpha(primaryCol, 24))
                                 cornerRadius = LayoutMetrics.dpF(context, 10f)
                                 setStroke(LayoutMetrics.dp(context, if (f) 2 else 1), if (f) Color.WHITE else LayoutMetrics.withAlpha(primaryCol, 60))
                             }
                         }
-                        setOnClickListener { applySelectedCity(item) }
+                        setOnClickListener { slot.boundCity?.let { applySelectedCity(it) } }
                         addView(nameTv)
-                        if (subTv != null) addView(subTv)
+                        addView(subTv)
                     }
+                    slot = CitySlot(rowBtn, nameTv, subTv)
                     row.addView(rowBtn, LayoutParams(0, -2, 1f).apply {
-                        if (colIdx == 0 && pair.size > 1) rightMargin = gapH
+                        if (colIdx == 0) rightMargin = gapH
                     })
+                    slot
                 }
                 suggestionsContainer.addView(row, LayoutParams(-1, -2).apply { bottomMargin = gapV })
+                slotPairs.add(row to pairSlots)
+            }
+            slotPairs.forEachIndexed { rowIdx, (rowView, slots) ->
+                val pair = chunks.getOrNull(rowIdx)
+                if (pair == null) {
+                    rowView.visibility = View.GONE
+                } else {
+                    rowView.visibility = View.VISIBLE
+                    slots.forEachIndexed { colIdx, slot ->
+                        val item = pair.getOrNull(colIdx)
+                        if (item == null) {
+                            slot.boundCity = null
+                            slot.btn.visibility = View.INVISIBLE
+                            slot.btn.isFocusable = false
+                        } else {
+                            slot.boundCity = item
+                            slot.btn.visibility = View.VISIBLE
+                            slot.btn.isFocusable = true
+                            slot.nameTv.text = item.name
+                            val subStr = listOf(item.admin, item.country).filter { it.isNotBlank() }.joinToString(", ")
+                            slot.subTv.text = subStr
+                            slot.subTv.visibility = if (subStr.isNotEmpty()) View.VISIBLE else View.GONE
+                        }
+                    }
+                }
             }
         }
         val inputW = LayoutMetrics.dynamicSpace(context, ratio = 0.34f, minDp = 240, maxDp = 420, horizontal = true)

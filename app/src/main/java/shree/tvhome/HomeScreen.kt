@@ -56,7 +56,7 @@ class HomeScreen(
         val screenH = context.resources.displayMetrics.heightPixels
         val hPad = LayoutMetrics.screenHorizontalPadding(context)
         val topBarHeight = LayoutMetrics.dynamicSpace(context, ratio = Themes.HEADER_BAR_HEIGHT_RATIO, minDp = Themes.HEADER_BAR_MIN_DP, maxDp = Themes.HEADER_BAR_MAX_DP, horizontal = false)
-        val verticalEdgeGap = maxOf(LayoutMetrics.dp(context, 18), (screenH * 0.05f).toInt())
+        val verticalEdgeGap = maxOf(LayoutMetrics.dp(context, 18), (screenH * Themes.VERTICAL_EDGE_SAFE_RATIO).toInt())
         val bandGap = LayoutMetrics.dynamicSpace(context, ratio = Themes.SHELF_BAND_GAP_RATIO, minDp = 8, maxDp = 16, horizontal = false)
         setPadding(hPad, verticalEdgeGap, hPad, verticalEdgeGap)
         topBar = TopHeaderBar(context, settings, callbacks)
@@ -183,7 +183,7 @@ class HomeScreen(
         bodyContainer.addView(favSection, LayoutParams(-1, -2).apply { bottomMargin = bandGap })
 
         val shelfPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 18, horizontal = true)
-        val shelfPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.010f, minDp = 8, maxDp = 14, horizontal = false)
+        val shelfPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 16, horizontal = false)
 
         // Borderless centered frosted pill bar placed ABOVE the transparent shelf frame.
         val allHeader = AppsShelfDesign.createHeader(
@@ -370,8 +370,8 @@ class HomeScreen(
             orientation = VERTICAL
             setBackgroundColor(Color.TRANSPARENT)
             setWillNotDraw(false)
-            clipChildren = true
-            clipToPadding = true
+            clipChildren = false
+            clipToPadding = false
             setPadding(shelfPadH, shelfPadV, shelfPadH, shelfPadV)
         }
         val invalidateWell = { embeddedShelfWell.invalidate() }
@@ -383,7 +383,7 @@ class HomeScreen(
 
         appGrid = LinearLayout(context).apply {
             orientation = VERTICAL
-            clipChildren = true
+            clipChildren = false
             clipToPadding = false
         }
         embeddedShelfWell.addView(appGrid, LayoutParams(-1, 0, 1f))

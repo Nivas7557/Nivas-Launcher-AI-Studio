@@ -38,10 +38,12 @@ class FocusAppGlowDesign(
     private val outerFeatherPaint2 = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val airflowRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val dropShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private val shapePath = Path()
     private val innerBevelPath = Path()
     private val rect = RectF()
+    private val shadowRect = RectF()
     private val bevelRect = RectF()
     private val sheenRect = RectF()
     private val shimmerMatrix = Matrix()
@@ -249,6 +251,15 @@ class FocusAppGlowDesign(
         val stops = floatArrayOf(0f, 0.24f, 0.50f, 0.76f, 1f)
         airflowSweep = SweepGradient(w * 0.5f, h * 0.5f, sweepCols, stops)
         airflowRimPaint.shader = airflowSweep
+
+        val shadowShiftY = LayoutMetrics.dpF(context, 7f)
+        shadowRect.set(0f, shadowShiftY, w, h + shadowShiftY * 1.35f)
+        dropShadowPaint.shader = RadialGradient(
+            w * 0.5f, h * 0.56f + shadowShiftY * 0.4f, maxOf(w, h) * 0.62f,
+            intArrayOf(Color.argb(145, 0, 0, 0), Color.argb(65, 0, 0, 0), Color.TRANSPARENT),
+            floatArrayOf(0.15f, 0.62f, 1f),
+            Shader.TileMode.CLAMP
+        )
     }
 
     // Draws outer breathing airflow halo, 3D embedded banner artwork, beveled depth rims, and breeze shimmer with zero allocations.
@@ -264,8 +275,10 @@ class FocusAppGlowDesign(
         buildSilhouettePath(shapePath, rect, w, h, inset)
         buildSilhouettePath(innerBevelPath, bevelRect, w, h, inset + LayoutMetrics.dpF(context, 1.6f))
 
-        // 1. Wide multi-layer natural airflow breathing aura outside the banner bounds when focused.
+        // 1. Floating 3D drop shadow + wide multi-layer natural airflow breathing aura when focused.
         if (focused) {
+            canvas.drawOval(shadowRect, dropShadowPaint)
+
             outerFeatherPaint1.strokeWidth = LayoutMetrics.dpF(context, 11.5f + (breathPhase * 4.5f))
             outerFeatherPaint1.color = LayoutMetrics.withAlpha(glowColor, (32 + breathPhase * 34).toInt().coerceIn(24, 72))
             canvas.drawPath(shapePath, outerFeatherPaint1)

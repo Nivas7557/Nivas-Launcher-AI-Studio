@@ -381,7 +381,16 @@ class MainActivity : Activity() {
         panelHub.attachStageWidget(clockWeatherWidget)
         val nudgeView = homeScreen.topBar.createFloatingNudgeView()
         val nudgeParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
-            topMargin = LayoutMetrics.dp(this@MainActivity, 52)
+            val screenH = resources.displayMetrics.heightPixels
+            val edgeGap = maxOf(LayoutMetrics.dp(this@MainActivity, 18), (screenH * Themes.VERTICAL_EDGE_SAFE_RATIO).toInt())
+            val barH = LayoutMetrics.dynamicSpace(
+                this@MainActivity,
+                Themes.HEADER_BAR_HEIGHT_RATIO,
+                Themes.HEADER_BAR_MIN_DP,
+                Themes.HEADER_BAR_MAX_DP,
+                false
+            )
+            topMargin = edgeGap + barH - LayoutMetrics.dp(this@MainActivity, 6)
         }
         rootLayout.addView(nudgeView, nudgeParams)
         homeScreen.topBar.post {

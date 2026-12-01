@@ -1,67 +1,79 @@
 // Important instructions:
-// - Display live system/app notifications from AlertsListener and toggle Do Not Disturb cleanly.
-// - Provide ambient screensaver, home standby, and safe soft reload actions without force-killing processes.
+// - Display live system/app notifications from AlertsListener and toggle Do Not Disturb cleanly in-place.
+// - Update existing alert cards & empty states in-place without removeAllViews() or panel rebuilds.
 
 package shree.tvhome.panels
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import shree.tvhome.MainActivity
-import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AlertsListener
+import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
 
 object AlertsPowerPanel {
 
-    // Builds the live notifications panel with DND toggle, dismissal, and app launch support.
+    // Builds the live notifications panel with in-place DND toggle, incremental alert reuse, and app launch support.
     fun buildAlertsSubPanel(
         ctx: Context,
         panel: LinearLayout,
-        settings: AppSettings,
-        onRefreshPanel: () -> Unit
-    ) {
-        if (!AlertsListener.isPermissionGranted(ctx)) {
-            PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "PERMISSION REQUIRED")
-            panel.addView(
-                PanelSurfaceKit.makeActionRow(
-                    ctx, settings, "🔓",
-                    "Enable Notification Access",
-                    "Allow launcher to show real system & app alerts"
-                ) {
-                    try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
-                },
-                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) }
-            )
-            return
+        settings: AppSettings
+    ): PanelSurfaceKit.PanelLifecycle {
+        val permHeader = PanelSurfaceKit.addSectionHeaderView(ctx, panel, settings, "PERMISSION REQUIRED")
+        val permRow = PanelSurfaceKit.makeActionRow(
+            ctx, settings, "🔓",
+            "Enable Notification Access",
+            "Allow launcher to show real system & app alerts"
+        ) {
+            try { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Exception) {}
         }
+        panel.addView(permRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
 
-        val dndState = settings.dndEnabled
-        val dndRow = PanelSurfaceKit.makeActionRow(
+        val mainBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        panel.addView(mainBox, LinearLayout.LayoutParams(-1, -2))
+
+        lateinit var dndRow: LinearLayout
+        val syncDndRow = {
+            val dndOn = settings.dndEnabled
+            PanelSurfaceKit.updateActionRow(
+                ctx, dndRow,
+                if (dndOn) "🔕" else "🔔",
+                if (dndOn) "Do Not Disturb: ON" else "Do Not Disturb: OFF",
+                if (dndOn) "Sleep nudges muted" else "Tap to mute sleep nudges",
+                settings.accentColor,
+                if (dndOn) "ON" else "OFF"
+            )
+        }
+        val initDnd = settings.dndEnabled
+        dndRow = PanelSurfaceKit.makeActionRow(
             ctx, settings,
-            if (dndState) "🔕" else "🔔",
-            if (dndState) "Do Not Disturb: ON" else "Do Not Disturb: OFF",
-            if (dndState) "Sleep nudges muted" else "Tap to mute sleep nudges",
-            if (dndState) "ON" else "OFF"
+            if (initDnd) "🔕" else "🔔",
+            if (initDnd) "Do Not Disturb: ON" else "Do Not Disturb: OFF",
+            if (initDnd) "Sleep nudges muted" else "Tap to mute sleep nudges",
+            if (initDnd) "ON" else "OFF"
         ) {
             settings.dndEnabled = !settings.dndEnabled
-            onRefreshPanel()
+            syncDndRow()
         }
-        panel.addView(dndRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
+        mainBox.addView(dndRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
 
-        val alerts = AlertsListener.getAlerts()
         val topBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
         }
         val headerCountTv = TextView(ctx).apply {
-            text = "LIVE SYSTEM ALERTS (${alerts.size})"
+            text = "LIVE SYSTEM ALERTS (0)"
             textSize = 9f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(settings.accentColor)
@@ -74,94 +86,156 @@ object AlertsPowerPanel {
             clipChildren = false
             clipToPadding = false
         }
-
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
         val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-        if (alerts.isNotEmpty()) {
-            topBar.addView(TextView(ctx).apply {
-                text = "Clear All"
-                textSize = 9f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(primaryCol)
-                setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
-                isFocusable = true
-                background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
-                setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 3f)
-                    v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
-                }
-                setOnClickListener {
-                    AlertsListener.clearAllAlerts()
-                    listHolder.removeAllViews()
-                    headerCountTv.text = "LIVE SYSTEM ALERTS (0)"
-                    listHolder.addView(emptyAlertView(ctx, secondaryCol))
-                }
-            })
-        }
+        val emptyTv = emptyAlertView(ctx, secondaryCol)
+        listHolder.addView(emptyTv)
 
-        panel.addView(topBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
-        panel.addView(listHolder, LinearLayout.LayoutParams(-1, -2))
+        val pooledCards = HashMap<String, LinearLayout>()
 
-        if (alerts.isEmpty()) {
-            listHolder.addView(emptyAlertView(ctx, secondaryCol))
-            return
-        }
+        lateinit var clearBtn: TextView
+        val syncAlertsInPlace = {
+            val granted = AlertsListener.isPermissionGranted(ctx)
+            permHeader.visibility = if (granted) View.GONE else View.VISIBLE
+            permRow.visibility = if (granted) View.GONE else View.VISIBLE
+            mainBox.visibility = if (granted) View.VISIBLE else View.GONE
 
-        for (item in alerts) {
-            val card = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(ctx, 11), dp(ctx, 9), dp(ctx, 11), dp(ctx, 9))
-                isFocusable = true
-                background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
-                setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 4f)
-                    v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
-                }
-                setOnClickListener { v ->
-                    item.packageName?.let { pkg ->
-                        try {
-                            ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it) }
-                        } catch (_: Exception) {}
+            if (granted) {
+                syncDndRow()
+                val alerts = AlertsListener.getAlerts()
+                headerCountTv.text = "LIVE SYSTEM ALERTS (${alerts.size})"
+                clearBtn.visibility = if (alerts.isNotEmpty()) View.VISIBLE else View.GONE
+                emptyTv.visibility = if (alerts.isEmpty()) View.VISIBLE else View.GONE
+
+                val activeKeys = HashSet<String>(alerts.size)
+                alerts.forEach { activeKeys.add(itemKey(it)) }
+
+                val toRemove = ArrayList<LinearLayout>()
+                for ((k, v) in pooledCards) {
+                    if (!activeKeys.contains(k)) {
+                        toRemove.add(v)
                     }
-                    AlertsListener.dismissAlert(item.key)
-                    listHolder.removeView(v)
-                    val rem = AlertsListener.getAlerts().size
-                    headerCountTv.text = "LIVE SYSTEM ALERTS ($rem)"
-                    if (rem == 0) listHolder.addView(emptyAlertView(ctx, secondaryCol))
+                }
+                toRemove.forEach { card ->
+                    listHolder.removeView(card)
+                }
+                pooledCards.keys.retainAll(activeKeys)
+
+                alerts.forEachIndexed { idx, item ->
+                    val k = itemKey(item)
+                    val card = pooledCards[k] ?: createAlertCard(ctx, settings, item, primaryCol, secondaryCol) { clickedView ->
+                        item.packageName?.let { pkg ->
+                            try {
+                                ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it) }
+                            } catch (_: Exception) {}
+                        }
+                        AlertsListener.dismissAlert(item.key)
+                        listHolder.removeView(clickedView)
+                        pooledCards.remove(k)
+                        val rem = AlertsListener.getAlerts().size
+                        headerCountTv.text = "LIVE SYSTEM ALERTS ($rem)"
+                        clearBtn.visibility = if (rem > 0) View.VISIBLE else View.GONE
+                        emptyTv.visibility = if (rem == 0) View.VISIBLE else View.GONE
+                    }.also { pooledCards[k] = it }
+
+                    val currentIdx = listHolder.indexOfChild(card)
+                    val targetIdx = idx + 1 // Keep persistent emptyTv at index 0.
+                    if (currentIdx == -1) {
+                        listHolder.addView(card, targetIdx, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 7) })
+                    } else if (currentIdx != targetIdx) {
+                        listHolder.removeView(card)
+                        listHolder.addView(card, targetIdx.coerceAtMost(listHolder.childCount))
+                    }
                 }
             }
-            val row1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-            row1.addView(TextView(ctx).apply {
-                text = "🔔  ${item.appName}"
-                textSize = 9f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(settings.accentColor)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            row1.addView(TextView(ctx).apply {
-                text = "${item.timeStr}  ›"
-                textSize = 8.5f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(secondaryCol)
-            })
-            card.addView(row1)
-            card.addView(TextView(ctx).apply {
-                text = item.title
-                textSize = 10.5f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(primaryCol)
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(0, dp(ctx, 3), 0, dp(ctx, 1))
-            })
-            card.addView(TextView(ctx).apply {
-                text = item.text
-                textSize = 9f
-                setTextColor(secondaryCol)
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-            })
-            listHolder.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 7) })
         }
+
+        clearBtn = TextView(ctx).apply {
+            text = "Clear All"
+            textSize = 9f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(primaryCol)
+            setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
+            isFocusable = true
+            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
+            setOnFocusChangeListener { v, f ->
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+                v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
+            }
+            setOnClickListener {
+                AlertsListener.clearAllAlerts()
+                for (card in pooledCards.values) {
+                    listHolder.removeView(card)
+                }
+                pooledCards.clear()
+                headerCountTv.text = "LIVE SYSTEM ALERTS (0)"
+                visibility = View.GONE
+                emptyTv.visibility = View.VISIBLE
+                dndRow.requestFocus()
+            }
+        }
+        topBar.addView(clearBtn)
+
+        mainBox.addView(topBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
+        mainBox.addView(listHolder, LinearLayout.LayoutParams(-1, -2))
+        syncAlertsInPlace()
+
+        return PanelSurfaceKit.PanelLifecycle(onActivated = syncAlertsInPlace)
+    }
+
+    private fun itemKey(item: AlertsListener.RealAlert): String = "${item.key}|${item.title}|${item.text}"
+
+    private fun createAlertCard(
+        ctx: Context,
+        settings: AppSettings,
+        item: AlertsListener.RealAlert,
+        primaryCol: Int,
+        secondaryCol: Int,
+        onDismiss: (LinearLayout) -> Unit
+    ): LinearLayout {
+        lateinit var card: LinearLayout
+        card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(ctx, 11), dp(ctx, 9), dp(ctx, 11), dp(ctx, 9))
+            isFocusable = true
+            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
+            setOnFocusChangeListener { v, f ->
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
+                v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
+            }
+            setOnClickListener { onDismiss(card) }
+        }
+        val row1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        row1.addView(TextView(ctx).apply {
+            text = "🔔  ${item.appName}"
+            textSize = 9f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(settings.accentColor)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row1.addView(TextView(ctx).apply {
+            text = "${item.timeStr}  ›"
+            textSize = 8.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(secondaryCol)
+        })
+        card.addView(row1)
+        card.addView(TextView(ctx).apply {
+            text = item.title
+            textSize = 10.5f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(primaryCol)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(ctx, 3), 0, dp(ctx, 1))
+        })
+        card.addView(TextView(ctx).apply {
+            text = item.text
+            textSize = 9f
+            setTextColor(secondaryCol)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        return card
     }
 
     // Builds device power and launcher reload actions inside the power panel.

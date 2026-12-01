@@ -20,7 +20,7 @@ object ClockWidgetPanel {
         settings: AppSettings,
         onLiveRefresh: () -> Unit,
         onBack: () -> Unit
-    ) {
+    ): PanelSurfaceKit.PanelLifecycle {
         panel.clipChildren = false
         panel.clipToPadding = false
 
@@ -83,18 +83,19 @@ object ClockWidgetPanel {
             }
         )
 
-        val currentCity = settings.weatherCity.ifBlank {
-            settings.prefs.getString(AppSettings.PREF_CACHED_CITY, Themes.LOCATION_MODES.first().label)
-                ?: Themes.LOCATION_MODES.first().label
+        val resolveCityLabel = {
+            settings.weatherCity.ifBlank {
+                settings.prefs.getString(AppSettings.PREF_CACHED_CITY, Themes.LOCATION_MODES.first().label)
+                    ?: Themes.LOCATION_MODES.first().label
+            }
         }
-        panel.addView(
-            PanelSurfaceKit.makeActionRow(
-                context, settings, "📍", "Choose Manual Location", currentCity
-            ) {
-                previewWidget.showLocationSelectorDialog()
-            },
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV }
-        )
+        lateinit var locationRow: LinearLayout
+        locationRow = PanelSurfaceKit.makeActionRow(
+            context, settings, "📍", "Choose Manual Location", resolveCityLabel()
+        ) {
+            previewWidget.showLocationSelectorDialog()
+        }
+        panel.addView(locationRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
 
         panel.addView(
             PanelSurfaceKit.makeActionRow(
@@ -103,6 +104,15 @@ object ClockWidgetPanel {
                 onBack()
             },
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV * 2 }
+        )
+
+        return PanelSurfaceKit.PanelLifecycle(
+            onActivated = {
+                previewWidget.refreshStyle()
+                PanelSurfaceKit.updateActionRow(
+                    context, locationRow, "📍", "Choose Manual Location", resolveCityLabel(), settings.accentColor
+                )
+            }
         )
     }
 }

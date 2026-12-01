@@ -31,7 +31,22 @@ import java.util.Locale
 
 object PanelSurfaceKit {
 
+    data class PanelLifecycle(
+        val onActivated: () -> Unit = {},
+        val onDeactivated: () -> Unit = {}
+    )
+
     fun addSectionHeader(ctx: Context, parent: LinearLayout, settings: AppSettings, label: String, dotColor: Int = 0) {
+        addSectionHeaderView(ctx, parent, settings, label, dotColor)
+    }
+
+    fun addSectionHeaderView(
+        ctx: Context,
+        parent: LinearLayout,
+        settings: AppSettings,
+        label: String,
+        dotColor: Int = 0
+    ): LinearLayout {
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -64,13 +79,16 @@ object PanelSurfaceKit {
             override fun onViewAttachedToWindow(v: View) {}
             override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(applyColor) }
         })
-        val dotSize = dp(ctx, 6)
+        val dotSize = LayoutMetrics.dynamicSpace(ctx, 0.005f, 5, 7, false)
+        val topGap = LayoutMetrics.dynamicSpace(ctx, 0.010f, 5, 9, false)
+        val botGap = LayoutMetrics.dynamicSpace(ctx, 0.005f, 3, 5, false)
         row.addView(dot, LinearLayout.LayoutParams(dotSize, dotSize).apply { rightMargin = dp(ctx, 6) })
         row.addView(tv)
         parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(ctx, 10)
-            bottomMargin = dp(ctx, 5)
+            topMargin = topGap
+            bottomMargin = botGap
         })
+        return row
     }
 
     fun glassCardBg(ctx: Context, accent: Int, active: Boolean, themeKey: String? = null) = GradientDrawable(
@@ -154,7 +172,7 @@ object PanelSurfaceKit {
                 isFocusable = true
                 isClickable = true
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.05f, 4f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.05f, 7f)
                     refreshChips()
                 }
                 setOnClickListener {
@@ -212,7 +230,7 @@ object PanelSurfaceKit {
                 })
                 setOnFocusChangeListener { v, f ->
                     isFocusedState = f
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 5f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
                     invalidate()
                 }
                 setOnKeyListener { _, keyCode, event ->
@@ -427,7 +445,7 @@ object PanelSurfaceKit {
         })
 
         setOnFocusChangeListener { v, f ->
-            AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 4f)
+            AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
             syncVisuals()
         }
         setOnClickListener { onClick() }
@@ -440,8 +458,16 @@ object PanelSurfaceKit {
         addView(trailTv)
     }
 
-    // Updates an existing makeActionRow icon badge, title, and subtitle smoothly in-place.
-    fun updateActionRow(ctx: Context, row: LinearLayout, icon: String, title: String, sub: String, fallbackAccent: Int) {
+    // Updates an existing makeActionRow icon badge, title, subtitle, and optional trailing label smoothly in-place.
+    fun updateActionRow(
+        ctx: Context,
+        row: LinearLayout,
+        icon: String,
+        title: String,
+        sub: String,
+        fallbackAccent: Int,
+        trailingText: String? = null
+    ) {
         val resolved = resolveIconBadgeStyle(icon, fallbackAccent)
         val badge = row.findViewWithTag<FrameLayout>("row_badge")
         badge?.background = GradientDrawable(
@@ -458,6 +484,9 @@ object PanelSurfaceKit {
         val mid = row.getChildAt(1) as? LinearLayout
         (mid?.getChildAt(0) as? TextView)?.text = title
         (mid?.getChildAt(1) as? TextView)?.text = sub
+        if (trailingText != null) {
+            (row.getChildAt(2) as? TextView)?.text = trailingText
+        }
     }
 
     private fun dp(ctx: Context, v: Int): Int = LayoutMetrics.dp(ctx, v)

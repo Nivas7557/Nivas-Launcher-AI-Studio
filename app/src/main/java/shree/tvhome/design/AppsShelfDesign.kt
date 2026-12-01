@@ -1,6 +1,6 @@
 // Important instructions:
-// - Keep app shelf layout dynamic with zero favorite badges, zero forced requestFocus(), and single-source geometry math.
-// - Cache installed app lists and labels cleanly, and delegate tile rendering & context menus to AppTileDesign.
+// - Keep app shelf layout dynamic using proportional vertical/horizontal allotment ratios and single-source geometry math.
+// - Cache installed apps and reuse existing tile views in-place across sort, favorite, and style updates with zero forced requestFocus() or full view rebuilds.
 package shree.tvhome.design
 
 import android.animation.ValueAnimator
@@ -14,6 +14,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import shree.tvhome.core.AppSettings
@@ -28,23 +29,39 @@ object AppsShelfDesign {
         val cellW: Int,
         val tileW: Int,
         val tileH: Int,
+        val favTileW: Int,
+        val favTileH: Int,
         val sideMargin: Int
     )
+
     private var cachedApps: List<ResolveInfo>? = null
-    private var lastAppSignature = ""
-    private var lastFavSignature = ""
+    private val mainTileViews = HashMap<String, View>()
+    private val favTileViews = HashMap<String, View>()
+    private val hiddenTileViews = HashMap<String, View>()
+    private var lastAppSequence: List<String> = emptyList()
+    private var lastFavSequence: List<String> = emptyList()
+    private var lastHiddenSequence: List<String> = emptyList()
     private var hasAssignedInitialFocus = false
-    // Clears cached package lists, labels, and rendered icon/color caches to keep RAM clean.
+
+    // Clears cached package lists, reusable tile view pools, and rendered icon/color caches cleanly.
     fun clearCache() {
         cachedApps = null
-        lastAppSignature = ""
-        lastFavSignature = ""
+        mainTileViews.clear()
+        favTileViews.clear()
+        hiddenTileViews.clear()
+        lastAppSequence = emptyList()
+        lastFavSequence = emptyList()
+        lastHiddenSequence = emptyList()
         AppTileDesign.clearAssetCache()
     }
-    // Computes responsive shelf column count and proportional gaps inside the 3D embedded shelf well.
-    private fun computeShelfGeometry(ctx: Context, settings: AppSettings): ShelfGeometry {
+
+    // Computes responsive shelf column count and vertical-height-aware tile sizes so Favorites + 3 conveyor bands fit unclipped.
+    private fun computeShelfGeometry(ctx: Context, settings: AppSettings, hasFavorites: Boolean): ShelfGeometry {
         val sizeSpec = Themes.getTileSizeSpec(settings.tileSize)
-        val screenW = ctx.resources.displayMetrics.widthPixels
+        val dm = ctx.resources.displayMetrics
+        val screenW = dm.widthPixels
+        val screenH = dm.heightPixels
+
         val sidePad = LayoutMetrics.screenHorizontalPadding(ctx) * 2
         val innerBoxPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.014f, minDp = 12, maxDp = 22, horizontal = true) * 2
         val gap = LayoutMetrics.dynamicSpace(ctx, ratio = 0.014f, minDp = 12, maxDp = 24, horizontal = true)
@@ -52,17 +69,62 @@ object AppsShelfDesign {
         val rightStageW = maxOf(minStageW, (screenW * (settings.panelWidthPct / 100f)).toInt())
         val stageClearance = LayoutMetrics.dynamicSpace(ctx, ratio = 0.018f, minDp = 12, maxDp = 30, horizontal = true)
         val availableW = maxOf(dp(ctx, 200), screenW - sidePad - innerBoxPad - rightStageW - stageClearance)
+
         val desiredTilePx = dp(ctx, sizeSpec.desiredGridDp)
         val colRange = Themes.GRID_COL_RANGE
         val colCount = ((availableW + gap) / (desiredTilePx + gap)).coerceIn(colRange.first, colRange.last)
         val cellW = maxOf(1, (availableW - (gap * (colCount - 1))) / colCount)
-        val tileW = maxOf(1, (cellW * 0.90f).toInt())
-        val bannerH = maxOf(dp(ctx, 44), (tileW * 9f / 16f).toInt())
-        val extraNameplateH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.026f, minDp = 20, maxDp = 26, horizontal = false)
-        val tileH = maxOf(1, bannerH + extraNameplateH)
-        val sideMargin = maxOf(0, (cellW - tileW) / 2)
-        return ShelfGeometry(colCount, gap, cellW, tileW, tileH, sideMargin)
+        val idealTileW = maxOf(1, (cellW * 0.90f).toInt())
+
+        // Compute available vertical height budget from shared screen ratios so rows never slice vertically.
+        val verticalEdgeGap = maxOf(dp(ctx, 18), (screenH * Themes.VERTICAL_EDGE_SAFE_RATIO).toInt())
+        val topBarH = LayoutMetrics.dynamicSpace(ctx, Themes.HEADER_BAR_HEIGHT_RATIO, Themes.HEADER_BAR_MIN_DP, Themes.HEADER_BAR_MAX_DP, false)
+        val bandGap = LayoutMetrics.dynamicSpace(ctx, Themes.SHELF_BAND_GAP_RATIO, 8, 16, false)
+        val headerChipApproxH = LayoutMetrics.dynamicSpace(ctx, 0.038f, 24, 34, false)
+        val shelfPadV = LayoutMetrics.dynamicSpace(ctx, 0.012f, 10, 16, false) * 2
+
+        val bodyContentH = (screenH - (verticalEdgeGap * 2) - topBarH - (bandGap * 2) - (headerChipApproxH * 2) - shelfPadV)
+            .coerceAtLeast(dp(ctx, 240))
+
+        val favInnerPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.005f, minDp = 3, maxDp = 8, horizontal = false)
+        val favBandBudgetH = if (hasFavorites) {
+            (screenH * Themes.FAV_BAND_HEIGHT_RATIO).toInt().coerceIn(dp(ctx, 64), (bodyContentH * 0.30f).toInt())
+        } else {
+            LayoutMetrics.dynamicSpace(ctx, ratio = 0.018f, minDp = 10, maxDp = 18, horizontal = false)
+        }
+        val allStageBudgetH = (bodyContentH - favBandBudgetH).coerceAtLeast(dp(ctx, 175))
+
+        val extraNameplateH = if (settings.nameplateMode == "hidden") 0 else LayoutMetrics.dynamicSpace(ctx, ratio = 0.025f, minDp = 18, maxDp = 24, horizontal = false)
+        val idealBannerH = maxOf(dp(ctx, 42), (idealTileW * 9f / 16f).toInt())
+        val idealTileH = idealBannerH + extraNameplateH
+
+        // Reserve enough vertical space for 1 center band + 2 proportional neighbor bands + vertical clearances.
+        val verticalConveyorClearance = LayoutMetrics.dynamicSpace(ctx, 0.022f, 16, 28, false)
+        val maxMainTileH = ((allStageBudgetH - verticalConveyorClearance) / 2.45f).toInt().coerceAtLeast(dp(ctx, 56))
+        val clampedTileH = minOf(idealTileH, maxMainTileH)
+        val finalTileW = if (clampedTileH < idealTileH) {
+            val scaledBannerH = (clampedTileH - extraNameplateH).coerceAtLeast(dp(ctx, 36))
+            minOf(idealTileW, (scaledBannerH * 16f / 9f).toInt())
+        } else {
+            idealTileW
+        }
+
+        val favTileH = if (hasFavorites) {
+            minOf(clampedTileH, (favBandBudgetH - favInnerPad * 2).coerceAtLeast(dp(ctx, 52)))
+        } else {
+            clampedTileH
+        }
+        val favTileW = if (favTileH < clampedTileH) {
+            val fBannerH = (favTileH - extraNameplateH).coerceAtLeast(dp(ctx, 34))
+            minOf(finalTileW, (fBannerH * 16f / 9f).toInt())
+        } else {
+            finalTileW
+        }
+
+        val sideMargin = maxOf(0, (cellW - finalTileW) / 2)
+        return ShelfGeometry(colCount, gap, cellW, finalTileW, clampedTileH, favTileW, favTileH, sideMargin)
     }
+
     // Builds a shelf header row with colorful vector icon, optional A-Z/Z-A sort toggle, and live app count badge.
     fun createHeader(
         ctx: Context,
@@ -162,7 +224,8 @@ object AppsShelfDesign {
             }
         }
     }
-    // Populates the hidden-apps horizontal ribbon when hidden packages exist.
+
+    // Populates the hidden-apps horizontal ribbon in-place reusing cached hidden tile views.
     fun populateHiddenRibbon(
         ctx: Context,
         settings: AppSettings,
@@ -176,46 +239,65 @@ object AppsShelfDesign {
         val hiddenApps = getInstalledApps(ctx, pm).filter { hiddenSet.contains(it.activityInfo.packageName) }
         if (hiddenApps.isEmpty()) {
             hiddenSection.visibility = View.GONE
-            hiddenRow.removeAllViews()
+            lastHiddenSequence = emptyList()
+            for (i in 0 until hiddenRow.childCount) hiddenRow.getChildAt(i).visibility = View.GONE
             return
         }
         hiddenSection.visibility = View.VISIBLE
         hiddenCount.text = "${hiddenApps.size} Hidden • Select for Options"
-        val geom = computeShelfGeometry(ctx, settings)
+        val geom = computeShelfGeometry(ctx, settings, hasFavorites = settings.getOrderedFavorites().isNotEmpty())
         val sizeSpec = Themes.getTileSizeSpec(settings.tileSize)
         val tileW = (geom.cellW * sizeSpec.hiddenScale).toInt()
         val bannerH = maxOf(dp(ctx, 44), (tileW * 9f / 16f).toInt())
         val tileH = bannerH + dp(ctx, 26)
         val sideMargin = maxOf(0, (geom.cellW - tileW) / 2)
         hiddenRow.setPadding(sideMargin, dp(ctx, 4), sideMargin, dp(ctx, 4))
-        hiddenRow.removeAllViews()
+
         val hiddenActions = object : AppTileDesign.TileActions {
             override fun onToggleFavorite(pkg: String, label: String) {}
             override fun onMoveFavorite(pkg: String, delta: Int) {}
             override fun onHideApp(pkg: String, label: String) { onUnhideApp(pkg, label) }
         }
-        hiddenApps.forEachIndexed { idx, info ->
-            val tile = AppTileDesign.create(
-                ctx = ctx,
-                pm = pm,
-                settings = settings,
-                info = info,
-                isFavRow = false,
-                isFav = false,
-                canMoveLeft = false,
-                canMoveRight = false,
-                w = tileW,
-                h = tileH,
-                actions = hiddenActions,
-                isHiddenMode = true
-            )
-            val p = LinearLayout.LayoutParams(tileW, tileH).apply {
-                if (idx < hiddenApps.lastIndex) rightMargin = geom.gap
+
+        val seq = hiddenApps.map { it.activityInfo.packageName }
+        if (seq != lastHiddenSequence) {
+            hiddenApps.forEachIndexed { idx, info ->
+                val pkg = info.activityInfo.packageName
+                val tile = hiddenTileViews.getOrPut(pkg) {
+                    AppTileDesign.create(
+                        ctx = ctx, pm = pm, settings = settings, info = info,
+                        isFavRow = false, isFav = false, canMoveLeft = false, canMoveRight = false,
+                        w = tileW, h = tileH, actions = hiddenActions, isHiddenMode = true
+                    )
+                }
+                tile.visibility = View.VISIBLE
+                AppTileDesign.updateTileBinding(tile, settings, isFav = false, canMoveLeft = false, canMoveRight = false, targetW = tileW, targetH = tileH)
+                val p = LinearLayout.LayoutParams(tileW, tileH).apply {
+                    if (idx < hiddenApps.lastIndex) rightMargin = geom.gap
+                }
+                if (tile.parent !== hiddenRow) {
+                    (tile.parent as? ViewGroup)?.removeView(tile)
+                    hiddenRow.addView(tile, p)
+                } else {
+                    tile.layoutParams = p
+                }
             }
-            hiddenRow.addView(tile, p)
+            for (i in hiddenRow.childCount - 1 downTo 0) {
+                val child = hiddenRow.getChildAt(i)
+                val tagPkg = (child.tag as? String)?.removePrefix("hidden_") ?: ""
+                if (!hiddenSet.contains(tagPkg)) hiddenRow.removeViewAt(i)
+            }
+            lastHiddenSequence = seq
+        } else {
+            for (i in 0 until hiddenRow.childCount) {
+                val child = hiddenRow.getChildAt(i)
+                child.visibility = View.VISIBLE
+                AppTileDesign.updateTileAppearance(child, settings, tileW, tileH)
+            }
         }
     }
-        // Populates favorites and main conveyor tiles in-place without recreating views when only styles/sizes change.
+
+    // Reuses persistent Favorite & All-Apps tile views in-place across sort, favorite, and visual updates (zero view rebuilds).
     fun populate(
         ctx: Context,
         settings: AppSettings,
@@ -239,85 +321,137 @@ object AppsShelfDesign {
         } else {
             visibleApps.sortedBy { AppTileDesign.getCachedLabel(pm, it).lowercase(Locale.ROOT) }
         }
-        val geom = computeShelfGeometry(ctx, settings)
-        val currentFavSig = favApps.joinToString { it.activityInfo.packageName }
-        val favInnerPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.006f, minDp = 4, maxDp = 10, horizontal = false)
+
+        val hasFavorites = favApps.isNotEmpty()
+        val geom = computeShelfGeometry(ctx, settings, hasFavorites)
+        val currentFavSeq = favApps.map { it.activityInfo.packageName }
+        val favInnerPad = LayoutMetrics.dynamicSpace(ctx, ratio = 0.005f, minDp = 3, maxDp = 8, horizontal = false)
         favSection.visibility = View.VISIBLE
-        if (favApps.isEmpty()) {
+
+        if (!hasFavorites) {
             favCount.text = "0 Apps • Long-press any app to pin"
-            favRow.removeAllViews()
-            favRow.minimumHeight = geom.tileH + (favInnerPad * 2)
-            lastFavSignature = ""
+            favRow.minimumHeight = LayoutMetrics.dynamicSpace(ctx, ratio = 0.018f, minDp = 10, maxDp = 18, horizontal = false)
+            favRow.setPadding(geom.sideMargin, 0, geom.sideMargin, 0)
+            for (i in favRow.childCount - 1 downTo 0) favRow.removeViewAt(i)
+            lastFavSequence = emptyList()
         } else {
             favCount.text = "${favApps.size} Apps"
-            favRow.minimumHeight = geom.tileH + (favInnerPad * 2)
+            favRow.minimumHeight = geom.favTileH + (favInnerPad * 2)
             favRow.setPadding(geom.sideMargin, favInnerPad, geom.sideMargin, favInnerPad)
-            if (currentFavSig != lastFavSignature) {
-                favRow.removeAllViews()
-                favApps.forEachIndexed { idx, info ->
-                    val tile = AppTileDesign.create(
-                        ctx = ctx,
-                        pm = pm,
-                        settings = settings,
-                        info = info,
-                        isFavRow = true,
-                        isFav = true,
-                        canMoveLeft = idx > 0,
-                        canMoveRight = idx < favApps.lastIndex,
-                        w = geom.tileW,
-                        h = geom.tileH,
-                        actions = actions
-                    )
-                    val p = LinearLayout.LayoutParams(geom.tileW, geom.tileH).apply {
-                        if (idx < favApps.lastIndex) rightMargin = geom.gap
-                    }
-                    favRow.addView(tile, p)
-                }
-                lastFavSignature = currentFavSig
-            } else {
-                for (i in 0 until favRow.childCount) {
+
+            val needFavReorder = currentFavSeq != lastFavSequence
+            if (needFavReorder) {
+                for (i in favRow.childCount - 1 downTo 0) {
                     val child = favRow.getChildAt(i)
-                    AppTileDesign.updateTileAppearance(child, settings, geom.tileW, geom.tileH)
-                    animateLayoutParams(child, geom.tileW, geom.tileH, 0, if (i < favRow.childCount - 1) geom.gap else 0)
+                    val pkg = (child.tag as? String)?.removePrefix("fav_")
+                    if (pkg == null || !currentFavSeq.contains(pkg)) favRow.removeViewAt(i)
+                }
+                favApps.forEachIndexed { idx, info ->
+                    val pkg = info.activityInfo.packageName
+                    val tile = favTileViews.getOrPut(pkg) {
+                        AppTileDesign.create(
+                            ctx = ctx, pm = pm, settings = settings, info = info,
+                            isFavRow = true, isFav = true,
+                            canMoveLeft = idx > 0, canMoveRight = idx < favApps.lastIndex,
+                            w = geom.favTileW, h = geom.favTileH, actions = actions
+                        )
+                    }
+                    AppTileDesign.updateTileBinding(
+                        tile, settings, isFav = true,
+                        canMoveLeft = idx > 0, canMoveRight = idx < favApps.lastIndex,
+                        targetW = geom.favTileW, targetH = geom.favTileH
+                    )
+                    val targetMargin = if (idx < favApps.lastIndex) geom.gap else 0
+                    val existingIdx = favRow.indexOfChild(tile)
+                    if (existingIdx != idx) {
+                        if (tile.parent != null) (tile.parent as? ViewGroup)?.removeView(tile)
+                        val p = LinearLayout.LayoutParams(geom.favTileW, geom.favTileH).apply { rightMargin = targetMargin }
+                        favRow.addView(tile, idx.coerceAtMost(favRow.childCount), p)
+                    } else {
+                        animateLayoutParams(tile, geom.favTileW, geom.favTileH, 0, targetMargin)
+                    }
+                }
+                lastFavSequence = currentFavSeq
+            } else {
+                favApps.forEachIndexed { idx, info ->
+                    val child = favRow.getChildAt(idx) ?: return@forEachIndexed
+                    AppTileDesign.updateTileBinding(
+                        child, settings, isFav = true,
+                        canMoveLeft = idx > 0, canMoveRight = idx < favApps.lastIndex,
+                        targetW = geom.favTileW, targetH = geom.favTileH
+                    )
+                    animateLayoutParams(child, geom.favTileW, geom.favTileH, 0, if (idx < favApps.lastIndex) geom.gap else 0)
                 }
             }
         }
+
         allCount.text = "${sortedAll.size} Apps"
         val favSet = favOrder.toSet()
-        val currentAppSig = sortedAll.joinToString { it.activityInfo.packageName } + "_${favSet.size}"
+        val currentAppSeq = sortedAll.map { it.activityInfo.packageName }
         var conveyor = appGrid.findViewWithTag<CinemaConveyorShelf>("spatial_engine")
-        if (conveyor == null || currentAppSig != lastAppSignature) {
-            appGrid.removeAllViews()
+        if (conveyor == null) {
             conveyor = CinemaConveyorShelf(ctx).apply { tag = "spatial_engine" }
             appGrid.addView(
                 conveyor,
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
             )
-            sortedAll.forEach { info ->
-                val tile = AppTileDesign.create(
-                    ctx = ctx,
-                    pm = pm,
-                    settings = settings,
-                    info = info,
-                    isFavRow = false,
-                    isFav = favSet.contains(info.activityInfo.packageName),
-                    canMoveLeft = false,
-                    canMoveRight = false,
-                    w = geom.tileW,
-                    h = geom.tileH,
-                    actions = actions
-                )
-                conveyor.addView(tile)
+        }
+
+        val prevFocusedPkg = restorePkg
+            ?: (conveyor.getActiveItemView()?.tag as? String)?.removePrefix("all_")
+        val favHadFocus = favRow.findFocus() != null
+        val conveyorHadFocus = conveyor.findFocus() != null
+        val needMainReorder = currentAppSeq != lastAppSequence || conveyor.childCount != sortedAll.size
+
+        if (needMainReorder) {
+            for (i in conveyor.childCount - 1 downTo 0) {
+                val child = conveyor.getChildAt(i)
+                val pkg = (child.tag as? String)?.removePrefix("all_")
+                if (pkg == null || !currentAppSeq.contains(pkg)) conveyor.removeViewAt(i)
             }
-            lastAppSignature = currentAppSig
+            sortedAll.forEachIndexed { idx, info ->
+                val pkg = info.activityInfo.packageName
+                val isFav = favSet.contains(pkg)
+                val tile = mainTileViews.getOrPut(pkg) {
+                    AppTileDesign.create(
+                        ctx = ctx, pm = pm, settings = settings, info = info,
+                        isFavRow = false, isFav = isFav,
+                        canMoveLeft = false, canMoveRight = false,
+                        w = geom.tileW, h = geom.tileH, actions = actions
+                    )
+                }
+                AppTileDesign.updateTileBinding(
+                    tile, settings, isFav = isFav,
+                    canMoveLeft = false, canMoveRight = false,
+                    targetW = geom.tileW, targetH = geom.tileH
+                )
+                val existingIdx = conveyor.indexOfChild(tile)
+                if (existingIdx != idx) {
+                    if (tile.parent != null) (tile.parent as? ViewGroup)?.removeView(tile)
+                    conveyor.addView(tile, idx.coerceAtMost(conveyor.childCount))
+                }
+            }
+            lastAppSequence = currentAppSeq
             conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap, animate = false)
+            val newIdx = if (prevFocusedPkg != null) currentAppSeq.indexOf(prevFocusedPkg) else -1
+            val targetIdx = if (newIdx >= 0) newIdx else conveyor.getActiveIndex()
+            if (targetIdx in 0 until sortedAll.size) {
+                conveyor.moveToIndex(targetIdx, animate = false, transferFocus = !isDrawerOpen && (conveyorHadFocus || favHadFocus && !hasFavorites))
+            }
         } else {
-            for (i in 0 until conveyor.childCount) {
-                AppTileDesign.updateTileAppearance(conveyor.getChildAt(i), settings, geom.tileW, geom.tileH)
+            sortedAll.forEachIndexed { idx, info ->
+                val pkg = info.activityInfo.packageName
+                val child = conveyor.getChildAt(idx) ?: return@forEachIndexed
+                AppTileDesign.updateTileBinding(
+                    child, settings, isFav = favSet.contains(pkg),
+                    canMoveLeft = false, canMoveRight = false,
+                    targetW = geom.tileW, targetH = geom.tileH
+                )
             }
             conveyor.updateConveyorMetrics(geom.colCount, geom.tileW, geom.tileH, geom.gap, animate = true)
         }
-        // Assign default initial focus only once on first launch (never force focus on settings/panel updates).
+
+        // Assign default initial focus only once on first launch, then release sticky flag after initial traversal.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isDrawerOpen && shouldRequestFocus && !hasAssignedInitialFocus) {
             hasAssignedInitialFocus = true
             val targetView = if (restorePkg != null) {
@@ -325,9 +459,13 @@ object AppsShelfDesign {
                     ?: conveyor.findViewWithTag<View>("all_$restorePkg")
             } else null
             val defaultTile = targetView ?: favRow.getChildAt(0) ?: conveyor.getActiveItemView() ?: conveyor.getChildAt(0)
-            defaultTile?.isFocusedByDefault = true
+            if (defaultTile != null) {
+                defaultTile.isFocusedByDefault = true
+                defaultTile.postDelayed({ defaultTile.isFocusedByDefault = false }, 400L)
+            }
         }
     }
+
     // Smoothly animates tile size and horizontal margin changes in-place when layout metrics update.
     private fun animateLayoutParams(view: View, w: Int, h: Int, lMargin: Int, rMargin: Int) {
         val p = view.layoutParams as? LinearLayout.LayoutParams ?: return
@@ -350,6 +488,7 @@ object AppsShelfDesign {
             start()
         }
     }
+
     // Queries Leanback and standard launcher activities once per cache lifecycle.
     private fun getInstalledApps(ctx: Context, pm: PackageManager): List<ResolveInfo> {
         cachedApps?.let { return it }
@@ -360,6 +499,7 @@ object AppsShelfDesign {
         cachedApps = result
         return result
     }
+
     private fun badgeBg(ctx: Context, focused: Boolean, settings: AppSettings? = null): GradientDrawable {
         val accent = settings?.accentColor ?: Color.rgb(72, 196, 255)
         val glass = Themes.getGlassPanelColors(settings?.tileColor, accent, elevated = focused)
@@ -373,5 +513,6 @@ object AppsShelfDesign {
             cornerRadius = LayoutMetrics.dpF(ctx, 999f)
         }
     }
+
     private fun dp(ctx: Context, v: Int): Int = LayoutMetrics.dp(ctx, v)
 }

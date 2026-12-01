@@ -75,25 +75,35 @@ object PictureAudioPanel {
             clipToPadding = false
         }
 
-        val rebuildCustomControls = {
-            customSlidersBox.removeAllViews()
-            if (settings.pictureMode == "Custom") {
-                addSliderCard(ctx, customSlidersBox, settings, "☀  Custom Brightness", settings.customBrightnessPct) { p ->
-                    settings.customBrightnessPct = p
-                    applyBrightness(ctx, p)
-                }
-                addSliderCard(ctx, customSlidersBox, settings, "🌅  Warmth / Eye-Care Tint", settings.customWarmthPct) { w ->
-                    settings.customWarmthPct = w
-                    applyWarmTintOverlay(ctx, w)
-                }
+        val slidersOnlyBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        val brightSeek = addSliderCard(ctx, slidersOnlyBox, settings, "☀  Custom Brightness", settings.customBrightnessPct) { p ->
+            settings.customBrightnessPct = p
+            applyBrightness(ctx, p)
+        }
+        val warmSeek = addSliderCard(ctx, slidersOnlyBox, settings, "🌅  Warmth / Eye-Care Tint", settings.customWarmthPct) { w ->
+            settings.customWarmthPct = w
+            applyWarmTintOverlay(ctx, w)
+        }
+        customSlidersBox.addView(slidersOnlyBox, LinearLayout.LayoutParams(-1, -2))
+        DeviceSpecs.resolveIntent(ctx, Settings.ACTION_DISPLAY_SETTINGS)?.let { dispIntent ->
+            val hwBtn = PanelSurfaceKit.makeActionRow(
+                ctx, settings, "🎛", "TV Sharpness, Contrast & HDR", "Open native TV hardware picture menu"
+            ) {
+                try { ctx.startActivity(dispIntent) } catch (_: Exception) {}
             }
-            DeviceSpecs.resolveIntent(ctx, Settings.ACTION_DISPLAY_SETTINGS)?.let { dispIntent ->
-                val hwBtn = PanelSurfaceKit.makeActionRow(
-                    ctx, settings, "🎛", "TV Sharpness, Contrast & HDR", "Open native TV hardware picture menu"
-                ) {
-                    try { ctx.startActivity(dispIntent) } catch (_: Exception) {}
-                }
-                customSlidersBox.addView(hwBtn, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
+            customSlidersBox.addView(hwBtn, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
+        }
+
+        val syncCustomControlsVisibility = {
+            val isCustom = settings.pictureMode == "Custom"
+            slidersOnlyBox.visibility = if (isCustom) View.VISIBLE else View.GONE
+            if (isCustom) {
+                brightSeek.progress = settings.customBrightnessPct
+                warmSeek.progress = settings.customWarmthPct
             }
         }
 
@@ -118,7 +128,7 @@ object PictureAudioPanel {
                 isFocusable = true
                 background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, isSel, settings.tileColor)
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 3f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
                     v.background = PanelSurfaceKit.glassCardBg(
                         ctx, settings.accentColor, f || settings.pictureMode == preset.key, settings.tileColor
                     )
@@ -137,7 +147,7 @@ object PictureAudioPanel {
                             ctx, settings.accentColor, cView.hasFocus() || active, settings.tileColor
                         )
                     }
-                    rebuildCustomControls()
+                    syncCustomControlsVisibility()
                 }
             }
             card.addView(titleTv, LinearLayout.LayoutParams(0, -2, 1f))
@@ -147,7 +157,7 @@ object PictureAudioPanel {
         }
 
         panel.addView(customSlidersBox, LinearLayout.LayoutParams(-1, -2))
-        rebuildCustomControls()
+        syncCustomControlsVisibility()
 
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "SCREEN SLEEP TIMEOUT")
         val currentTimeout = try {
@@ -177,7 +187,7 @@ object PictureAudioPanel {
                 isFocusable = true
                 background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, isSel, settings.tileColor)
                 setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.02f, 3f)
+                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
                     v.background = PanelSurfaceKit.glassCardBg(
                         ctx, settings.accentColor, f || isTimeoutMatch(activeTimeout, opt.millis), settings.tileColor
                     )
@@ -285,34 +295,93 @@ object PictureAudioPanel {
         addBackBtn(ctx, panel, settings, onBack)
     }
 
-    // Builds Bluetooth power toggle and paired device list with Android 12+ permission checks.
+    // Builds Bluetooth power toggle and paired device list with in-place PanelLifecycle updates on Android 12+ permission grant.
     @SuppressLint("MissingPermission")
-    fun buildBluetoothPanel(ctx: Context, panel: LinearLayout, settings: AppSettings, onBack: () -> Unit) {
+    fun buildBluetoothPanel(
+        ctx: Context,
+        panel: LinearLayout,
+        settings: AppSettings,
+        onBack: () -> Unit
+    ): PanelSurfaceKit.PanelLifecycle {
         val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = bm?.adapter ?: @Suppress("DEPRECATION") BluetoothAdapter.getDefaultAdapter()
         if (adapter == null) {
             panel.addView(makeText(ctx, "Bluetooth hardware not detected on this device.", 10.5f, Themes.getSecondaryTextColor(settings.tileColor), false))
             addBackBtn(ctx, panel, settings, onBack)
-            return
+            return PanelSurfaceKit.PanelLifecycle()
         }
-        val hasBtPerm = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-        var isBtOn = try { adapter.isEnabled } catch (_: Exception) { false }
 
-        val statusCard = PanelSurfaceKit.makeActionRow(
+        val checkPerm = {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        }
+
+        lateinit var statusCard: LinearLayout
+        lateinit var permBtn: LinearLayout
+        lateinit var emptyTv: TextView
+        val devicesBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        val deviceRows = HashMap<String, LinearLayout>()
+
+        val refreshBtState = {
+            val hasBtPerm = checkPerm()
+            val isBtOn = try { adapter.isEnabled } catch (_: Exception) { false }
+            PanelSurfaceKit.updateActionRow(
+                ctx, statusCard, "🔵",
+                if (isBtOn) "Bluetooth Enabled" else "Bluetooth Turned Off",
+                "Tap to toggle Bluetooth radio",
+                settings.accentColor
+            )
+            permBtn.visibility = if (!hasBtPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) View.VISIBLE else View.GONE
+            if (!hasBtPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                devicesBox.visibility = View.GONE
+                emptyTv.visibility = View.GONE
+            } else {
+                val bonded = try { adapter.bondedDevices?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
+                if (bonded.isEmpty()) {
+                    devicesBox.visibility = View.GONE
+                    emptyTv.visibility = View.VISIBLE
+                } else {
+                    emptyTv.visibility = View.GONE
+                    devicesBox.visibility = View.VISIBLE
+                    val activeAddrs = HashSet<String>(bonded.size)
+                    for (dev in bonded) {
+                        val addr = dev.address ?: continue
+                        activeAddrs.add(addr)
+                        val dName = try { dev.name ?: addr } catch (_: Exception) { "Bluetooth Device" }
+                        val row = deviceRows.getOrPut(addr) {
+                            PanelSurfaceKit.makeActionRow(ctx, settings, "🎧", dName, "Paired • $addr", "") {}.also {
+                                devicesBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
+                            }
+                        }
+                        row.visibility = View.VISIBLE
+                        PanelSurfaceKit.updateActionRow(ctx, row, "🎧", dName, "Paired • $addr", settings.accentColor)
+                    }
+                    for ((addr, row) in deviceRows) {
+                        if (!activeAddrs.contains(addr)) row.visibility = View.GONE
+                    }
+                }
+            }
+        }
+
+        statusCard = PanelSurfaceKit.makeActionRow(
             ctx, settings, "🔵",
-            if (isBtOn) "Bluetooth Enabled" else "Bluetooth Turned Off",
+            "Bluetooth",
             "Tap to toggle Bluetooth radio"
         ) {
-            if (!hasBtPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (!checkPerm() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (ctx as? Activity)?.requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BLUETOOTH_CONNECT)
                 return@makeActionRow
             }
             try {
+                val wasOn = try { adapter.isEnabled } catch (_: Exception) { false }
                 @Suppress("DEPRECATION")
-                if (isBtOn) adapter.disable() else adapter.enable()
-                isBtOn = !isBtOn
-                Toast.makeText(ctx, if (isBtOn) "Bluetooth Turning On..." else "Bluetooth Turning Off...", Toast.LENGTH_SHORT).show()
+                if (wasOn) adapter.disable() else adapter.enable()
+                Toast.makeText(ctx, if (!wasOn) "Bluetooth Turning On..." else "Bluetooth Turning Off...", Toast.LENGTH_SHORT).show()
+                panel.postDelayed({ refreshBtState() }, 350L)
             } catch (_: Exception) {
                 Toast.makeText(ctx, "Bluetooth state controlled by TV OS", Toast.LENGTH_SHORT).show()
             }
@@ -320,28 +389,20 @@ object PictureAudioPanel {
         panel.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 10) })
 
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "PAIRED REMOTES & AUDIO")
-        if (!hasBtPerm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            panel.addView(
-                PanelSurfaceKit.makeActionRow(ctx, settings, "🔓", "Allow Bluetooth Access", "Tap to view paired devices") {
-                    (ctx as? Activity)?.requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BLUETOOTH_CONNECT)
-                },
-                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) }
-            )
-        } else {
-            val bonded = try { adapter.bondedDevices?.toList() ?: emptyList() } catch (_: Exception) { emptyList() }
-            if (bonded.isEmpty()) {
-                panel.addView(makeText(ctx, "No paired Bluetooth devices found.", 9.5f, Themes.getSecondaryTextColor(settings.tileColor), false))
-            } else {
-                for (dev in bonded) {
-                    val dName = try { dev.name ?: dev.address } catch (_: Exception) { "Bluetooth Device" }
-                    panel.addView(
-                        PanelSurfaceKit.makeActionRow(ctx, settings, "🎧", dName, "Paired • ${dev.address}", "") {},
-                        LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) }
-                    )
-                }
+        permBtn = PanelSurfaceKit.makeActionRow(ctx, settings, "🔓", "Allow Bluetooth Access", "Tap to view paired devices") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (ctx as? Activity)?.requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), REQ_BLUETOOTH_CONNECT)
             }
         }
+        panel.addView(permBtn, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
+
+        emptyTv = makeText(ctx, "No paired Bluetooth devices found.", 9.5f, Themes.getSecondaryTextColor(settings.tileColor), false)
+        panel.addView(emptyTv)
+        panel.addView(devicesBox, LinearLayout.LayoutParams(-1, -2))
+
+        refreshBtState()
         addBackBtn(ctx, panel, settings, onBack)
+        return PanelSurfaceKit.PanelLifecycle(onActivated = refreshBtState)
     }
 
     // Displays internal storage usage and lists installed launcher apps for quick app settings access.
@@ -439,7 +500,7 @@ object PictureAudioPanel {
         label: String,
         initPct: Int,
         onChange: (Int) -> Unit
-    ) {
+    ): SeekBar {
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9))
@@ -457,6 +518,7 @@ object PictureAudioPanel {
             progress = initPct
             isFocusable = true
             setOnFocusChangeListener { _, f ->
+                AnimationController.animateFocus(card, f, settings.motionStyle, 1.02f, 6f)
                 card.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
             }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -470,6 +532,7 @@ object PictureAudioPanel {
         }
         card.addView(sb, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(ctx, 5) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 7) })
+        return sb
     }
 
     private fun addBackBtn(ctx: Context, panel: LinearLayout, settings: AppSettings, onBack: () -> Unit) {
@@ -481,7 +544,7 @@ object PictureAudioPanel {
             gravity = Gravity.CENTER
             isFocusable = true
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, true, settings.tileColor)
-            setOnFocusChangeListener { v, f -> AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 3f) }
+            setOnFocusChangeListener { v, f -> AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f) }
             setOnClickListener { onBack() }
         }
         panel.addView(btn, LinearLayout.LayoutParams(-1, dp(ctx, 40)).apply {

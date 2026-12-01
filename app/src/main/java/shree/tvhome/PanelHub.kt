@@ -1,6 +1,6 @@
 // Important instructions:
-// - Coordinate drawer panels and live visual updates without forcing focus traps or focus jumps.
-// - Derive drawer margins and paddings proportionally from LayoutMetrics.
+// - Coordinate drawer panels and live visual updates using persistent cached panels (zero removeAllViews or view recreations).
+// - Preserve per-panel D-Pad focus state across subpanel transitions and derive drawer spacing from LayoutMetrics.
 
 package shree.tvhome
 
@@ -30,6 +30,7 @@ import shree.tvhome.panels.QuickControlsPanel
 import shree.tvhome.panels.StyleCustomizePanel
 import shree.tvhome.panels.WallpaperPanel
 import shree.tvhome.panels.WifiPanel
+import java.lang.ref.WeakReference
 
 class PanelHub(
     private val context: Context,
@@ -67,19 +68,38 @@ class PanelHub(
         val icon: String,
         val title: String,
         val navTag: String,
-        val render: (LinearLayout) -> Unit
+        val render: (LinearLayout) -> PanelSurfaceKit.PanelLifecycle
+    )
+
+    private class CachedPanel(
+        val scrollView: ScrollView,
+        val panel: LinearLayout,
+        val lifecycle: PanelSurfaceKit.PanelLifecycle,
+        var lastFocusedView: WeakReference<View>? = null
     )
 
     private var returnFocusTagInDrawer: String? = null
+    private val panelCache = HashMap<String, CachedPanel>()
+
+    private var chromeBuilt = false
+    private lateinit var backCrumb: TextView
+    private lateinit var headerBadge: FrameLayout
+    private lateinit var headerGlyph: VectorGlyphDesign
+    private lateinit var headerTitleTv: TextView
+    private lateinit var closeX: TextView
+    private lateinit var dividerView: View
+    private lateinit var contentFrame: FrameLayout
+    private var activeBackTarget = MODE_CUSTOMIZE
 
     private val panelRegistry: List<PanelSpec> by lazy {
         listOf(
             PanelSpec(MODE_QUICK, "⚙  ", "Quick Settings", "nav_quick") { panel ->
                 QuickControlsPanel.build(context, panel, settings) { target -> open(target) }
+                PanelSurfaceKit.PanelLifecycle()
             },
             PanelSpec(MODE_CUSTOMIZE, "✦  ", "Customize Launcher", "nav_customize") { panel ->
                 StyleCustomizePanel.build(
-                    context, panel, settings, onLiveRefresh, { populateActivePanel() },
+                    context, panel, settings, onLiveRefresh,
                     ::showProfileEditDialog,
                     onOpenWallpaper = { triggerTag ->
                         returnFocusTagInDrawer = triggerTag
@@ -102,7 +122,7 @@ class PanelHub(
                 WifiPanel.build(context, panel, settings)
             },
             PanelSpec(MODE_ALERTS, "🔔  ", "Alerts & Notifications", "nav_alerts") { panel ->
-                AlertsPowerPanel.buildAlertsSubPanel(context, panel, settings) { populateActivePanel() }
+                AlertsPowerPanel.buildAlertsSubPanel(context, panel, settings)
             },
             PanelSpec(MODE_POWER, "⏻  ", "Power & System", "nav_power") { panel ->
                 AlertsPowerPanel.build(
@@ -113,6 +133,7 @@ class PanelHub(
                         onLiveRefresh()
                     }
                 )
+                PanelSurfaceKit.PanelLifecycle()
             },
             PanelSpec(MODE_WALLPAPER_EDIT, "🖼  ", "Wallpaper Studio", "nav_customize") { panel ->
                 WallpaperPanel.build(context, panel, settings, onWallpaperRefresh, onPickWallpaper) {
@@ -121,18 +142,22 @@ class PanelHub(
             },
             PanelSpec(MODE_SUB_INPUTS, "📺  ", "TV Inputs & HDMI", "nav_quick") { panel ->
                 PictureAudioPanel.buildInputsSubPanel(context, panel, settings) { open(MODE_QUICK) }
+                PanelSurfaceKit.PanelLifecycle()
             },
             PanelSpec(MODE_SUB_PICTURE, "☀  ", "Display & Sleep Timer", "nav_quick") { panel ->
                 PictureAudioPanel.buildPictureAndDisplayPanel(context, panel, settings) { open(MODE_QUICK) }
+                PanelSurfaceKit.PanelLifecycle()
             },
             PanelSpec(MODE_SUB_SOUND, "🔊  ", "Sound & Audio Out", "nav_quick") { panel ->
                 PictureAudioPanel.buildSoundSubPanel(context, panel, settings) { open(MODE_QUICK) }
+                PanelSurfaceKit.PanelLifecycle()
             },
             PanelSpec(MODE_SUB_BLUETOOTH, "🔵  ", "Bluetooth & Remotes", "nav_quick") { panel ->
                 PictureAudioPanel.buildBluetoothPanel(context, panel, settings) { open(MODE_QUICK) }
             },
             PanelSpec(MODE_SUB_STORAGE, "💾  ", "Storage & Installed Apps", "nav_quick") { panel ->
                 PictureAudioPanel.buildStorageAndAppsPanel(context, panel, settings) { open(MODE_QUICK) }
+                PanelSurfaceKit.PanelLifecycle()
             }
         )
     }
@@ -152,13 +177,7 @@ class PanelHub(
             if (isOpen && (lastDrawerBgTheme != settings.tileColor || lastDrawerBgAccent != settings.accentColor)) {
                 lastDrawerBgTheme = settings.tileColor
                 lastDrawerBgAccent = settings.accentColor
-                drawerLayout.background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
-                ).apply {
-                    cornerRadius = LayoutMetrics.dpF(context, 24f)
-                    setStroke(LayoutMetrics.dp(context, 2), LayoutMetrics.withAlpha(settings.accentColor, 185))
-                }
+                syncDrawerBackgroundAndChromeColors()
             }
         }
     }
@@ -185,12 +204,40 @@ class PanelHub(
         }
     }
 
+    private fun syncDrawerBackgroundAndChromeColors() {
+        drawerLayout.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
+        ).apply {
+            cornerRadius = LayoutMetrics.dpF(context, 24f)
+            setStroke(LayoutMetrics.dp(context, 2), LayoutMetrics.withAlpha(settings.accentColor, 185))
+        }
+        if (chromeBuilt) {
+            val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
+            val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
+            headerTitleTv.setTextColor(primaryCol)
+            closeX.setTextColor(if (closeX.hasFocus()) Color.WHITE else primaryCol)
+            closeX.background = closeBtnBg(closeX.hasFocus())
+            dividerView.setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 60))
+            backCrumb.setTextColor(settings.accentColor)
+            backCrumb.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, backCrumb.hasFocus(), settings.tileColor)
+        }
+    }
+
     fun open(mode: String) {
         val wasOpen = isOpen
+        val prevMode = currentMode
         val drawerHadFocus = drawerLayout.findFocus() != null
+
+        if (prevMode.isNotEmpty() && prevMode != mode) {
+            panelCache[prevMode]?.let { prev ->
+                prev.panel.findFocus()?.let { f -> prev.lastFocusedView = WeakReference(f) }
+                prev.lifecycle.onDeactivated()
+            }
+        }
+
         currentMode = mode
         isOpen = true
-
         setBodyFocusable(false)
 
         val screenW = context.resources.displayMetrics.widthPixels
@@ -205,28 +252,29 @@ class PanelHub(
 
         lastDrawerBgTheme = settings.tileColor
         lastDrawerBgAccent = settings.accentColor
-        drawerLayout.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = true)
-        ).apply {
-            cornerRadius = LayoutMetrics.dpF(context, 24f)
-            setStroke(LayoutMetrics.dp(context, 2), LayoutMetrics.withAlpha(settings.accentColor, 165))
-        }
         drawerLayout.outlineProvider = null
 
         scrim.setBackgroundColor(Color.TRANSPARENT)
         scrim.visibility = View.VISIBLE
         drawerLayout.visibility = View.VISIBLE
 
-        setupDrawerSkeleton()
-        populateActivePanel()
+        ensureDrawerChrome()
+        syncDrawerBackgroundAndChromeColors()
+        updateHeaderForMode(mode)
+
+        val cached = getOrCreatePanel(mode)
+        for ((m, entry) in panelCache) {
+            entry.scrollView.visibility = if (m == mode) View.VISIBLE else View.GONE
+        }
+        activeScroll = cached.scrollView
+        activePanel = cached.panel
+        cached.lifecycle.onActivated()
 
         if (!wasOpen) {
             AnimationController.resetTransform(drawerLayout)
             AnimationController.animatePanelEnter(drawerLayout, stageWidget, dynamicDrawerW, settings.motionStyle) {}
-        } else {
-            val contentView = activeScroll ?: activePanel
-            contentView?.let { v ->
+        } else if (prevMode != mode) {
+            cached.scrollView.let { v ->
                 v.animate().cancel()
                 v.alpha = 0f
                 v.translationX = LayoutMetrics.dpF(context, 14f)
@@ -236,10 +284,11 @@ class PanelHub(
                     .start()
             }
             if (drawerHadFocus) {
-                activePanel?.post {
+                cached.panel.post {
                     val savedTag = if (mode == MODE_CUSTOMIZE) returnFocusTagInDrawer else null
-                    val target = savedTag?.let { activePanel?.findViewWithTag<View>(it) }
-                        ?: activePanel?.let { FocusRouter.findFirstFocusable(it) }
+                    val target = savedTag?.let { cached.panel.findViewWithTag<View>(it) }
+                        ?: cached.lastFocusedView?.get()?.takeIf { it.isAttachedToWindow && it.isShown && it.isFocusable }
+                        ?: FocusRouter.findFirstFocusable(cached.panel)
                     if (savedTag != null) returnFocusTagInDrawer = null
                     target?.requestFocus()
                 }
@@ -250,6 +299,11 @@ class PanelHub(
     fun close() {
         if (!isOpen) return
         val returnTag = getParentNavTag()
+        val drawerHeldFocus = drawerLayout.findFocus() != null
+        panelCache[currentMode]?.let { cur ->
+            cur.panel.findFocus()?.let { f -> cur.lastFocusedView = WeakReference(f) }
+            cur.lifecycle.onDeactivated()
+        }
         isOpen = false
         currentMode = ""
         returnFocusTagInDrawer = null
@@ -260,7 +314,7 @@ class PanelHub(
         AnimationController.animatePanelExit(drawerLayout, stageWidget, out, settings.motionStyle) {
             scrim.visibility = View.GONE
             drawerLayout.visibility = View.GONE
-            mainPage.findViewWithTag<View>(returnTag)
+            if (drawerHeldFocus) mainPage.findViewWithTag<View>(returnTag)?.requestFocus()
         }
         drawerLayout.post { onLiveRefresh() }
     }
@@ -268,16 +322,19 @@ class PanelHub(
     fun showProfileEditDialog() {
         AvatarEditorPanel.show(context, settings, onPickProfilePic) {
             onLiveRefresh()
-            if (isOpen) populateActivePanel()
+            if (isOpen && currentMode.isNotEmpty()) {
+                panelCache[currentMode]?.lifecycle?.onActivated?.invoke()
+            }
         }
     }
 
-    private fun setupDrawerSkeleton() {
+    private fun ensureDrawerChrome() {
+        if (chromeBuilt) return
+        chromeBuilt = true
+
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 10, maxDp = 20, horizontal = true)
         val padV = LayoutMetrics.dynamicSpace(context, ratio = 0.016f, minDp = 10, maxDp = 20, horizontal = false)
         val closeSize = LayoutMetrics.dynamicSpace(context, ratio = 0.032f, minDp = 24, maxDp = 34, horizontal = false)
-
-        drawerLayout.removeAllViews()
         drawerLayout.setPadding(padH, padV, padH, padV)
 
         val topRow = LinearLayout(context).apply {
@@ -288,73 +345,46 @@ class PanelHub(
             setPadding(padH / 2, padV / 3, padH / 2, padV / 2)
         }
 
-        val headerSpec = panelRegistry.find { it.mode == currentMode } ?: panelRegistry.first()
-        val isSubPanel = currentMode.startsWith("sub_") || currentMode == MODE_WALLPAPER_EDIT || currentMode == MODE_CLOCK_WIDGET
-        if (isSubPanel) {
-            val parentMode = if (currentMode == MODE_WALLPAPER_EDIT || currentMode == MODE_CLOCK_WIDGET) MODE_CUSTOMIZE else MODE_QUICK
-            val parentLabel = if (currentMode == MODE_WALLPAPER_EDIT || currentMode == MODE_CLOCK_WIDGET) "Customize" else "Quick Settings"
-            val backCrumb = TextView(context).apply {
-                text = "‹ $parentLabel"
-                textSize = 11f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(settings.accentColor)
-                isFocusable = true
-                isClickable = true
-                setPadding(padH / 2, padV / 4, padH / 2, padV / 4)
-                background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, false, settings.tileColor)
-                setOnFocusChangeListener { v, f ->
-                    AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 3f)
-                    v.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, f, settings.tileColor)
-                }
-                setOnClickListener { open(parentMode) }
+        backCrumb = TextView(context).apply {
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            isFocusable = true
+            isClickable = true
+            visibility = View.GONE
+            setPadding(padH / 2, padV / 4, padH / 2, padV / 4)
+            setOnFocusChangeListener { v, f ->
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+                v.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, f, settings.tileColor)
             }
-            topRow.addView(backCrumb, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = padH / 2 })
+            setOnClickListener { open(activeBackTarget) }
         }
+        topRow.addView(backCrumb, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = padH / 2 })
 
-        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-        val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-        val headerBadge = PanelSurfaceKit.resolveIconBadgeStyle(headerSpec.icon, settings.accentColor)
         val badgeSize = LayoutMetrics.dp(context, 28)
         val glyphSize = LayoutMetrics.dp(context, 16)
-        topRow.addView(
-            FrameLayout(context).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(
-                        LayoutMetrics.withAlpha(headerBadge.primary, 68),
-                        LayoutMetrics.withAlpha(headerBadge.secondary, 38)
-                    )
-                ).apply {
-                    cornerRadius = LayoutMetrics.dpF(context, 9f)
-                    setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(headerBadge.primary, 155))
-                }
-                addView(
-                    VectorGlyphDesign(context, headerBadge.glyphKey, headerBadge.primary, headerBadge.secondary),
-                    FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
-                )
-            },
-            LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = padH / 2 }
-        )
-        topRow.addView(TextView(context).apply {
-            text = headerSpec.title
+        headerGlyph = VectorGlyphDesign(context, "sparkle", settings.accentColor, settings.accentColor)
+        headerBadge = FrameLayout(context).apply {
+            addView(headerGlyph, FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER))
+        }
+        topRow.addView(headerBadge, LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = padH / 2 })
+
+        headerTitleTv = TextView(context).apply {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(primaryCol)
-        })
+        }
+        topRow.addView(headerTitleTv)
         topRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 
-        val closeX = TextView(context).apply {
+        closeX = TextView(context).apply {
             text = "✕"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(primaryCol)
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
-            background = closeBtnBg(false)
             setOnFocusChangeListener { v, f ->
-                AnimationController.animateFocus(v, f, settings.motionStyle, 1.12f, 4f)
-                setTextColor(if (f) Color.WHITE else primaryCol)
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.12f, 6f)
+                setTextColor(if (f) Color.WHITE else Themes.getPrimaryTextColor(settings.tileColor))
                 v.background = closeBtnBg(f)
             }
             setOnClickListener { close() }
@@ -362,12 +392,54 @@ class PanelHub(
         topRow.addView(closeX, LinearLayout.LayoutParams(closeSize, closeSize))
         drawerLayout.addView(topRow)
 
+        dividerView = View(context)
         drawerLayout.addView(
-            View(context).apply { setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 60)) },
+            dividerView,
             LinearLayout.LayoutParams(-1, LayoutMetrics.dp(context, 1)).apply { bottomMargin = padV / 2 }
         )
 
-        activeScroll = ScrollView(context).apply {
+        contentFrame = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        drawerLayout.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun updateHeaderForMode(mode: String) {
+        val spec = panelRegistry.find { it.mode == mode } ?: panelRegistry.first()
+        val isSubPanel = mode.startsWith("sub_") || mode == MODE_WALLPAPER_EDIT || mode == MODE_CLOCK_WIDGET
+        if (isSubPanel) {
+            val parentMode = if (mode == MODE_WALLPAPER_EDIT || mode == MODE_CLOCK_WIDGET) MODE_CUSTOMIZE else MODE_QUICK
+            val parentLabel = if (mode == MODE_WALLPAPER_EDIT || mode == MODE_CLOCK_WIDGET) "Customize" else "Quick Settings"
+            activeBackTarget = parentMode
+            backCrumb.text = "‹ $parentLabel"
+            backCrumb.visibility = View.VISIBLE
+            backCrumb.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, backCrumb.hasFocus(), settings.tileColor)
+        } else {
+            backCrumb.visibility = View.GONE
+        }
+
+        val headerBadgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(spec.icon, settings.accentColor)
+        headerBadge.background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                LayoutMetrics.withAlpha(headerBadgeStyle.primary, 68),
+                LayoutMetrics.withAlpha(headerBadgeStyle.secondary, 38)
+            )
+        ).apply {
+            cornerRadius = LayoutMetrics.dpF(context, 9f)
+            setStroke(LayoutMetrics.dp(context, 1), LayoutMetrics.withAlpha(headerBadgeStyle.primary, 155))
+        }
+        headerGlyph.setIcon(headerBadgeStyle.glyphKey, headerBadgeStyle.primary, headerBadgeStyle.secondary)
+        headerTitleTv.text = spec.title
+    }
+
+    private fun getOrCreatePanel(mode: String): CachedPanel {
+        panelCache[mode]?.let { return it }
+        val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 10, maxDp = 20, horizontal = true)
+        val padV = LayoutMetrics.dynamicSpace(context, ratio = 0.016f, minDp = 10, maxDp = 20, horizontal = false)
+
+        val scrollView = ScrollView(context).apply {
             isFocusable = false
             isFocusableInTouchMode = false
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -377,22 +449,18 @@ class PanelHub(
             clipChildren = false
             clipToPadding = false
         }
-
-        activePanel = LinearLayout(context).apply {
+        val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
             setPadding(padH / 2, padV / 2, padH / 2, padV)
         }
-        drawerLayout.addView(activeScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        activeScroll?.addView(activePanel)
-    }
+        scrollView.addView(panel)
+        contentFrame.addView(scrollView, FrameLayout.LayoutParams(-1, -1))
 
-    private fun populateActivePanel() {
-        val panel = activePanel ?: return
-        panel.removeAllViews()
-        val spec = panelRegistry.find { it.mode == currentMode } ?: panelRegistry.first()
-        spec.render(panel)
+        val spec = panelRegistry.find { it.mode == mode } ?: panelRegistry.first()
+        val lifecycle = spec.render(panel)
+        return CachedPanel(scrollView, panel, lifecycle).also { panelCache[mode] = it }
     }
 
     private fun closeBtnBg(focused: Boolean) = GradientDrawable().apply {

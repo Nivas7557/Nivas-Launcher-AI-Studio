@@ -57,15 +57,16 @@ object Themes {
         val handScaleRatio: Float = 1.0f,
         val cornerRadiusRatio: Float = 0.35f
     )
-    // Shared proportional screen height ratios (13% Header/Avatar + 21% Favorites + 62.5% App Shelf + 3.5% Gaps).
+    // Shared proportional screen height ratios (Top/Bottom 5% safe gap + Header + 17.5% Favorites + App Shelf).
+    const val VERTICAL_EDGE_SAFE_RATIO = 0.05f
     const val HEADER_BAR_HEIGHT_RATIO = 0.050f
     const val HEADER_BAR_MIN_DP = 32
     const val HEADER_BAR_MAX_DP = 44
     const val AVATAR_SIZE_MULTIPLIER = 2.10f
     const val AVATAR_TOP_CLEARANCE_RATIO = 0.62f
     const val AVATAR_BOTTOM_GAP_RATIO = 0.68f
-    const val FAV_BAND_HEIGHT_RATIO = 0.21f
-    const val SHELF_BAND_GAP_RATIO = 0.015f
+    const val FAV_BAND_HEIGHT_RATIO = 0.175f
+    const val SHELF_BAND_GAP_RATIO = 0.014f
 
     // Glass surface palettes shared across tiles, panels, and stage surfaces.
     val THEMES = listOf(
@@ -282,9 +283,9 @@ object Themes {
     val PANEL_WIDTH_OPTIONS = listOf(20, 25, 30, 35)
     const val PANEL_MIN_WIDTH_DP = 165
     val GRID_COL_RANGE = 2..10
-    val CONVEYOR_NEIGHBOR_SCALE_RANGE = 0.64f..0.82f
-    const val CONVEYOR_NEIGHBOR_ALPHA = 0.48f
-    const val CONVEYOR_SIDE_MIN_HEIGHT_RATIO = 0.52f
+    val CONVEYOR_NEIGHBOR_SCALE_RANGE = 0.52f..0.82f
+    const val CONVEYOR_NEIGHBOR_ALPHA = 0.52f
+    const val CONVEYOR_SIDE_MIN_HEIGHT_RATIO = 0.45f
     private val themeMap by lazy { THEMES.associateBy { it.key } }
     private val sizeMap by lazy { TILE_SIZES.associateBy { it.key } }
     private val accentByColorMap by lazy { ACCENTS.associateBy { it.color } }
