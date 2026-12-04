@@ -113,7 +113,7 @@ class GreetingCardDesign(
             LayoutMetrics.withAlpha(accentColor, 42)
         )
         titleTv.setTextColor(Themes.getAdaptiveTextColor(cardSurface, secondary = false, accentColor = accentColor))
-        Themes.applyCrispTextShadow(titleTv, tileThemeKey, strong = true)
+        Themes.applySurfaceTextShadow(titleTv, cardSurface, strong = true)
     }
 
     // Updates greeting phrase, font family, and user name based on Greeting Studio settings (preserving air-fog & avatar cutout).

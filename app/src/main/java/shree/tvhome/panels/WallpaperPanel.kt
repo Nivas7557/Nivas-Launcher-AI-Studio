@@ -48,7 +48,7 @@ object WallpaperPanel {
                 val isSel = !currentHasCustom && currentSelectedMode == key
                 card.background = cardBg(ctx, card.hasFocus(), isSel, colors, settings.accentColor)
                 card.findViewWithTag<View>("sel_check")?.visibility = if (isSel) View.VISIBLE else View.GONE
-                applyVisualCardTextColors(card, tintedFillColors(card.hasFocus(), isSel, colors, settings.accentColor))
+                applyVisualCardTextColors(card, tintedFillColors(card.hasFocus(), isSel, colors, settings.accentColor), settings)
                 PanelSurfaceKit.markPreferredFocus(card, isSel)
             }
         }
@@ -218,23 +218,30 @@ object WallpaperPanel {
             isClickable = true
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
+                val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                val activeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, true, settings.tileColor)
                 v.background = pillBg(ctx, f, true, settings.accentColor, settings.tileColor)
-                setTextColor(Themes.getActiveGlassTextColor(settings.tileColor, secondary = false))
-                Themes.applyCrispTextShadow(this, settings.tileColor)
+                setTextColor(Themes.getAdaptiveTextColor(activeCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop))
+                Themes.applySurfaceTextShadow(this, activeCols, backdropOverride = drawerBackdrop)
             }
             setOnClickListener { onDone() }
         }
 
         val syncAllPillsAndChrome: () -> Unit = {
-            val normalText = Themes.getPrimaryTextColor(settings.tileColor)
-            val activeText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val idleCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, false, settings.tileColor)
+            val activeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, true, settings.tileColor)
+            val normalText = Themes.getAdaptiveTextColor(idleCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+            val activeText = Themes.getAdaptiveTextColor(activeCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
             (zoomPills + panPills).forEach { tv ->
-                tv.background = pillBg(ctx, tv.hasFocus(), false, settings.accentColor, settings.tileColor)
-                tv.setTextColor(if (tv.hasFocus()) activeText else normalText)
-                Themes.applyCrispTextShadow(tv, settings.tileColor)
+                val focused = tv.hasFocus()
+                val cols = if (focused) activeCols else idleCols
+                tv.background = pillBg(ctx, focused, false, settings.accentColor, settings.tileColor)
+                tv.setTextColor(if (focused) activeText else normalText)
+                Themes.applySurfaceTextShadow(tv, cols, backdropOverride = drawerBackdrop)
             }
             donePill.setTextColor(activeText)
-            Themes.applyCrispTextShadow(donePill, settings.tileColor)
+            Themes.applySurfaceTextShadow(donePill, activeCols, backdropOverride = drawerBackdrop)
             donePill.background = pillBg(ctx, donePill.hasFocus(), true, settings.accentColor, settings.tileColor)
         }
 
@@ -244,7 +251,7 @@ object WallpaperPanel {
             pickCard.findViewWithTag<TextView>("card_sub")?.text = settings.wpScaleMode
             pickCard.findViewWithTag<View>("sel_check")?.visibility = if (customActive) View.VISIBLE else View.GONE
             pickCard.background = cardBg(ctx, pickCard.hasFocus(), customActive, pickCardColors, settings.accentColor)
-            applyVisualCardTextColors(pickCard, tintedFillColors(pickCard.hasFocus(), customActive, pickCardColors, settings.accentColor))
+            applyVisualCardTextColors(pickCard, tintedFillColors(pickCard.hasFocus(), customActive, pickCardColors, settings.accentColor), settings)
 
             val auraOn = settings.photoWeatherAura
             val auraStyle = PanelSurfaceKit.resolveIconBadgeStyle(if (auraOn) "sparkle" else "eye", settings.accentColor)
@@ -252,17 +259,22 @@ object WallpaperPanel {
             auraCard.findViewWithTag<TextView>("card_sub")?.text = if (auraOn) "Active • Dynamic Sky" else "Paused"
             auraCard.findViewWithTag<View>("sel_check")?.visibility = if (auraOn) View.VISIBLE else View.GONE
             auraCard.background = cardBg(ctx, auraCard.hasFocus(), auraOn, auraCardColors, settings.accentColor)
-            applyVisualCardTextColors(auraCard, tintedFillColors(auraCard.hasFocus(), auraOn, auraCardColors, settings.accentColor))
+            applyVisualCardTextColors(auraCard, tintedFillColors(auraCard.hasFocus(), auraOn, auraCardColors, settings.accentColor), settings)
 
-            val normalText = Themes.getPrimaryTextColor(settings.tileColor)
-            val activeText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val idleCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, false, settings.tileColor)
+            val activeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, true, settings.tileColor)
+            val normalText = Themes.getAdaptiveTextColor(idleCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+            val activeText = Themes.getAdaptiveTextColor(activeCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
             val scaleMode = settings.wpScaleMode
             fitFillPills.forEachIndexed { i, tv ->
                 val sel = (i == 0 && scaleMode == "fit") || (i == 1 && scaleMode == "width")
+                val focused = tv.hasFocus()
+                val cols = if (focused || sel) activeCols else idleCols
                 tv.tag = sel
-                tv.background = pillBg(ctx, tv.hasFocus(), sel, settings.accentColor, settings.tileColor)
-                tv.setTextColor(if (tv.hasFocus() || sel) activeText else normalText)
-                Themes.applyCrispTextShadow(tv, settings.tileColor)
+                tv.background = pillBg(ctx, focused, sel, settings.accentColor, settings.tileColor)
+                tv.setTextColor(if (focused || sel) activeText else normalText)
+                Themes.applySurfaceTextShadow(tv, cols, backdropOverride = drawerBackdrop)
             }
             syncAllPillsAndChrome()
         }
@@ -344,7 +356,7 @@ object WallpaperPanel {
             if (f) onFocusPreview?.invoke()
             val sel = findViewWithTag<View>("sel_check")?.visibility == View.VISIBLE
             v.background = cardBg(ctx, f, sel, gradColors, settings.accentColor)
-            applyVisualCardTextColors(this, tintedFillColors(f, sel, gradColors, settings.accentColor))
+            applyVisualCardTextColors(this, tintedFillColors(f, sel, gradColors, settings.accentColor), settings)
         }
         setOnClickListener { onClick() }
 
@@ -388,21 +400,24 @@ object WallpaperPanel {
             typeface = Typeface.DEFAULT_BOLD
             visibility = if (selected) View.VISIBLE else View.GONE
         })
-        applyVisualCardTextColors(this, tintedFillColors(false, selected, gradColors, settings.accentColor))
+        applyVisualCardTextColors(this, tintedFillColors(false, selected, gradColors, settings.accentColor), settings)
     }
 
-    private fun applyVisualCardTextColors(card: LinearLayout, fillCols: IntArray) {
+    private fun applyVisualCardTextColors(card: LinearLayout, fillCols: IntArray, settings: AppSettings) {
+        val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
         val titleTv = card.findViewWithTag<TextView>("card_title")
         val subTv = card.findViewWithTag<TextView>("card_sub")
         val checkTv = card.findViewWithTag<TextView>("sel_check")
-        titleTv?.let { Themes.applyImageTextShadow(it, fillCols) }
-        subTv?.let {
-            it.setTextColor(Themes.getAdaptiveTextColor(fillCols, secondary = true, backdropOverride = fillCols))
-            Themes.applyImageTextShadow(it)
-            val haloCol = Themes.getContrastHaloColor(null, it.currentTextColor, fillCols)
-            (it as? ContrastTextView)?.setContrastHalo(haloCol, 1.05f)
+        titleTv?.let {
+            Themes.applyImageTextShadow(it, fillCols, settings.accentColor, backdropOverride = drawerBackdrop)
         }
-        checkTv?.let { Themes.applyImageTextShadow(it, fillCols) }
+        subTv?.let {
+            it.setTextColor(Themes.getAdaptiveTextColor(fillCols, secondary = true, accentColor = settings.accentColor, backdropOverride = drawerBackdrop))
+            Themes.applySurfaceTextShadow(it, fillCols, backdropOverride = drawerBackdrop)
+        }
+        checkTv?.let {
+            Themes.applyImageTextShadow(it, fillCols, settings.accentColor, backdropOverride = drawerBackdrop)
+        }
     }
 
     // Adds a horizontal row of proportional adjustment pills (Fit/Fill, Zoom, Pan) and returns the pill TextViews.
@@ -428,8 +443,10 @@ object WallpaperPanel {
                 text = txt
                 LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
-                Themes.applyCrispTextShadow(this, settings.tileColor)
+                val initBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                val initCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, false, settings.tileColor)
+                setTextColor(Themes.getAdaptiveTextColor(initCols, secondary = false, accentColor = settings.accentColor, backdropOverride = initBackdrop))
+                Themes.applySurfaceTextShadow(this, initCols, backdropOverride = initBackdrop)
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true
@@ -437,12 +454,11 @@ object WallpaperPanel {
                 setOnFocusChangeListener { v, f ->
                     val sel = v.tag as? Boolean ?: false
                     AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+                    val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                    val cols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, f || sel, settings.tileColor)
                     v.background = pillBg(ctx, f, sel, settings.accentColor, settings.tileColor)
-                    setTextColor(
-                        if (f || sel) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-                        else Themes.getPrimaryTextColor(settings.tileColor)
-                    )
-                    Themes.applyCrispTextShadow(this, settings.tileColor)
+                    setTextColor(Themes.getAdaptiveTextColor(cols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop))
+                    Themes.applySurfaceTextShadow(this, cols, backdropOverride = drawerBackdrop)
                 }
                 setOnClickListener { onClick(i) }
             }

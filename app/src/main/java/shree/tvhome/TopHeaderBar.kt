@@ -207,7 +207,7 @@ class TopHeaderBar(
                     sheenTopAlpha = if (focused) 82 else 62
                 )
                 avatarInitialTv.setTextColor(Themes.getAdaptiveTextColor(cols, secondary = false, accentColor = settings.accentColor))
-                Themes.applyCrispTextShadow(avatarInitialTv, settings.tileColor, strong = true)
+                Themes.applySurfaceTextShadow(avatarInitialTv, cols, strong = true)
             }
             syncAvatarBg(false)
             setOnFocusChangeListener { v, f ->
@@ -284,7 +284,7 @@ class TopHeaderBar(
                 sheenTopAlpha = if (focused) 82 else 62
             )
             avatarInitialTv.setTextColor(Themes.getAdaptiveTextColor(cols, secondary = false, accentColor = settings.accentColor))
-            Themes.applyCrispTextShadow(avatarInitialTv, settings.tileColor, strong = true)
+            Themes.applySurfaceTextShadow(avatarInitialTv, cols, strong = true)
         }
         settings.addStyleListener(syncGreetingAccent)
         addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
@@ -310,12 +310,10 @@ class TopHeaderBar(
             addView(ramTv)
             val syncVisual = {
                 val f = hasFocus()
+                val pillCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, f, settings.tileColor)
                 background = pillBg(f, settings.accentColor)
-                ramTv.setTextColor(
-                    if (f) Themes.getActiveGlassTextColor(settings.tileColor)
-                    else Themes.getPrimaryTextColor(settings.tileColor)
-                )
-                Themes.applyCrispTextShadow(ramTv, settings.tileColor)
+                ramTv.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = settings.accentColor))
+                Themes.applySurfaceTextShadow(ramTv, pillCols)
             }
             syncVisual()
             settings.addStyleListener(syncVisual)
@@ -372,23 +370,23 @@ class TopHeaderBar(
                         sheenTopAlpha = if (f) 68 else 46
                     )
                     wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(greenCols, secondary = false, accentColor = green))
-                    Themes.applyCrispTextShadow(wifiLabelTv, settings.tileColor, strong = true)
+                    Themes.applySurfaceTextShadow(wifiLabelTv, greenCols, strong = true)
                     if (::wifiBubbleTv.isInitialized) {
                         val bubbleCols = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40))
                         wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(bubbleCols, secondary = false, accentColor = green))
-                        Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
+                        Themes.applySurfaceTextShadow(wifiBubbleTv, bubbleCols, strong = true)
                     }
                 } else {
-                    background = pillBg(f, settings.accentColor)
-                    wifiLabelTv.setTextColor(
-                        if (f) Themes.getActiveGlassTextColor(settings.tileColor)
-                        else Themes.getPrimaryTextColor(settings.tileColor)
-                    )
-                    Themes.applyCrispTextShadow(wifiLabelTv, settings.tileColor)
+                    val pillAccent = if (wifiStateMode == 1) Color.rgb(92, 184, 255) else settings.accentColor
+                    val active = f || wifiStateMode == 1
+                    val pillCols = PanelSurfaceKit.glassCardFillColors(pillAccent, active, settings.tileColor)
+                    background = pillBg(active, pillAccent)
+                    wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = pillAccent))
+                    Themes.applySurfaceTextShadow(wifiLabelTv, pillCols)
                     if (::wifiBubbleTv.isInitialized) {
                         val mistCols = intArrayOf(Color.argb(102, 105, 165, 235), Color.argb(58, 55, 95, 165))
                         wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(mistCols, secondary = false, accentColor = settings.accentColor))
-                        Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
+                        Themes.applySurfaceTextShadow(wifiBubbleTv, mistCols, strong = true)
                     }
                 }
             }
@@ -547,7 +545,7 @@ class TopHeaderBar(
                     intArrayOf(Color.argb(72, 24, 118, 76), Color.argb(42, 14, 72, 48))
                 }
                 wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(greenCols, secondary = false, accentColor = green))
-                Themes.applyCrispTextShadow(wifiLabelTv, settings.tileColor, strong = true)
+                Themes.applySurfaceTextShadow(wifiLabelTv, greenCols, strong = true)
                 wifiPill.background = PanelSurfaceKit.crystalGlassBg(
                     ctx = context,
                     fillColors = greenCols,
@@ -562,7 +560,7 @@ class TopHeaderBar(
                 val bubbleCols = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40))
                 wifiBubbleTv.text = " $connectedSsid"
                 wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(bubbleCols, secondary = false, accentColor = green))
-                Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
+                Themes.applySurfaceTextShadow(wifiBubbleTv, bubbleCols, strong = true)
                 wifiBubbleTv.alpha = 1f
                 wifiBubbleTv.translationY = 0f
                 wifiBubbleTv.scaleX = 1f
@@ -582,10 +580,13 @@ class TopHeaderBar(
                 startPendulumSwing()
             }
             1 -> {
-                wifiIconView.setIcon("wifi", Color.rgb(92, 184, 255), Color.rgb(165, 232, 255))
-                wifiLabelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+                val enablingTint = Color.rgb(92, 184, 255)
+                val pillCols = PanelSurfaceKit.glassCardFillColors(enablingTint, true, settings.tileColor)
+                wifiIconView.setIcon("wifi", enablingTint, Color.rgb(165, 232, 255))
+                wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = enablingTint))
+                Themes.applySurfaceTextShadow(wifiLabelTv, pillCols)
                 wifiBubbleTv.visibility = View.GONE
-                wifiPill.background = pillBg(true, Color.rgb(92, 184, 255))
+                wifiPill.background = pillBg(true, enablingTint)
                 breatheAnim = ValueAnimator.ofFloat(0.96f, 1.04f).apply {
                     duration = 950L
                     repeatMode = ValueAnimator.REVERSE
@@ -601,10 +602,13 @@ class TopHeaderBar(
                 handler.post(cycleRunnable)
             }
             else -> {
+                val f = wifiPill.hasFocus()
+                val pillCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, f, settings.tileColor)
                 wifiIconView.setIcon("wifi", Color.rgb(88, 215, 255), Color.rgb(138, 245, 205))
                 wifiLabelTv.text = "WI-FI"
-                wifiLabelTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
-                wifiPill.background = pillBg(false, settings.accentColor)
+                wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = settings.accentColor))
+                Themes.applySurfaceTextShadow(wifiLabelTv, pillCols)
+                wifiPill.background = pillBg(f, settings.accentColor)
                 wifiBubbleTv.rotation = 0f
                 handler.post(cycleRunnable)
             }
@@ -631,7 +635,7 @@ class TopHeaderBar(
         val mistCols = intArrayOf(Color.argb(102, 105, 165, 235), Color.argb(58, 55, 95, 165))
         wifiBubbleTv.text = "○"
         wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(mistCols, secondary = false, accentColor = settings.accentColor))
-        Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
+        Themes.applySurfaceTextShadow(wifiBubbleTv, mistCols, strong = true)
         wifiBubbleTv.background = PanelSurfaceKit.crystalGlassBg(
             ctx = context,
             fillColors = mistCols,
@@ -735,12 +739,10 @@ class TopHeaderBar(
         addView(labelTv)
         val syncVisual = {
             val f = hasFocus()
+            val pillCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, f, settings.tileColor)
             background = pillBg(f, settings.accentColor)
-            labelTv.setTextColor(
-                if (f) Themes.getActiveGlassTextColor(settings.tileColor)
-                else Themes.getPrimaryTextColor(settings.tileColor)
-            )
-            Themes.applyCrispTextShadow(labelTv, settings.tileColor)
+            labelTv.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = settings.accentColor))
+            Themes.applySurfaceTextShadow(labelTv, pillCols)
         }
         syncVisual()
         settings.addStyleListener(syncVisual)

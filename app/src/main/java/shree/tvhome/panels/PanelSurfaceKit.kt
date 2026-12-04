@@ -208,19 +208,16 @@ object PanelSurfaceKit {
         )
     }
 
-    fun glassCardBg(
-        ctx: Context,
+    fun glassCardFillColors(
         accent: Int,
         active: Boolean,
-        themeKey: String? = null,
-        cornerRadiusDp: Float = 14f,
-        focused: Boolean = active
-    ): CrystalGlassDrawable {
+        themeKey: String? = null
+    ): IntArray {
         val base = Themes.getTheme(themeKey).normalColors
         val light = Themes.isLightSurface(base)
         val topCol = base.firstOrNull() ?: Color.rgb(22, 34, 72)
         val botCol = base.lastOrNull() ?: topCol
-        val fillCols = if (active) {
+        return if (active) {
             val accentTopAlpha = if (light) 152 else 94
             val accentBotAlpha = if (light) 128 else 62
             intArrayOf(
@@ -235,6 +232,17 @@ object PanelSurfaceKit {
                 LayoutMetrics.withAlpha(botCol, restBotAlpha)
             )
         }
+    }
+
+    fun glassCardBg(
+        ctx: Context,
+        accent: Int,
+        active: Boolean,
+        themeKey: String? = null,
+        cornerRadiusDp: Float = 14f,
+        focused: Boolean = active
+    ): CrystalGlassDrawable {
+        val fillCols = glassCardFillColors(accent = accent, active = active, themeKey = themeKey)
         return crystalGlassBg(
             ctx = ctx,
             fillColors = fillCols,
@@ -367,8 +375,15 @@ object PanelSurfaceKit {
         )
     }
 
-    fun addSectionHeader(ctx: Context, parent: LinearLayout, settings: AppSettings, label: String, dotColor: Int = 0) {
-        addSectionHeaderView(ctx, parent, settings, label, dotColor)
+    fun addSectionHeader(
+        ctx: Context,
+        parent: LinearLayout,
+        settings: AppSettings,
+        label: String,
+        dotColor: Int = 0,
+        elevated: Boolean = true
+    ) {
+        addSectionHeaderView(ctx, parent, settings, label, dotColor, elevated = elevated)
     }
 
     fun addSectionHeaderView(
@@ -376,7 +391,8 @@ object PanelSurfaceKit {
         parent: LinearLayout,
         settings: AppSettings,
         label: String,
-        dotColor: Int = 0
+        dotColor: Int = 0,
+        elevated: Boolean = true
     ): LinearLayout {
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -395,8 +411,8 @@ object PanelSurfaceKit {
                 shape = GradientDrawable.OVAL
                 setColor(effectiveDot)
             }
-            tv.setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, effectiveDot))
-            Themes.applyCrispTextShadow(tv, settings.tileColor)
+            tv.setTextColor(Themes.getPanelHighlightTextColor(settings.tileColor, effectiveDot, settings.accentColor, elevated = elevated))
+            Themes.applyPanelTextShadow(tv, settings.tileColor, settings.accentColor, elevated = elevated)
         }
         applyColor()
         settings.addStyleListener(applyColor)
@@ -433,16 +449,20 @@ object PanelSurfaceKit {
 
         val buttons = ArrayList<Pair<String, ContrastTextView>>()
         val refreshChips = {
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val containerCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
+            val activeCardCols = glassCardFillColors(settings.accentColor, active = true, themeKey = settings.tileColor)
             row.background = glassContainerBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 14f, elevated = false)
             val current = getSelected()
-            val textColor = Themes.getPrimaryTextColor(settings.tileColor)
-            val activeTextColor = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+            val textColor = Themes.getAdaptiveTextColor(containerCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+            val activeTextColor = Themes.getAdaptiveTextColor(activeCardCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
             buttons.forEach { (k, tv) ->
                 val isSel = k == current
                 val focused = tv.hasFocus()
                 markPreferredFocus(tv, isSel)
+                val surfCols = if (isSel || focused) activeCardCols else containerCols
                 tv.setTextColor(if (isSel || focused) activeTextColor else textColor)
-                Themes.applyCrispTextShadow(tv, settings.tileColor)
+                Themes.applySurfaceTextShadow(tv, surfCols, backdropOverride = drawerBackdrop)
                 tv.background = if (isSel || focused) {
                     glassCardBg(ctx, settings.accentColor, active = true, themeKey = settings.tileColor, cornerRadiusDp = 11f, focused = focused)
                 } else null
@@ -527,7 +547,17 @@ object PanelSurfaceKit {
             private var lastH = -1f
             private var lastFillW = -1f
             private var lastAccent = 0
+            private var lastThemeKey = ""
+            private var lastBackdropAvg = 0
+            private var lastPctBand = -1
             private var lastFocused = false
+            private var trackFillCol = 0
+            private val evalSurface = IntArray(3)
+            private val trackOnlySurface = IntArray(1)
+            private var cachedPrimaryTextCol = 0
+            private var cachedGlyphHighlightCol = 0
+            private var cachedHaloCol = 0
+            private var cachedHaloStrength = 1.0f
             private val styleListener: () -> Unit = {
                 lastAccent = 0
                 invalidate()
@@ -596,11 +626,24 @@ object PanelSurfaceKit {
 
                 val fillW = w * (currentPct / 100f)
                 val safeFillW = fillW.coerceAtLeast(1f)
-                if (lastW != w || lastH != h || lastFillW != safeFillW || lastAccent != settings.accentColor || lastFocused != isFocusedState) {
+                val curBackdropAvg = Themes.getActiveBackdropAvgColor()
+                val pctBand = if (currentPct == 0) 0 else if (currentPct < 75) 1 else 2
+                if (lastW != w ||
+                    lastH != h ||
+                    lastFillW != safeFillW ||
+                    lastAccent != settings.accentColor ||
+                    lastThemeKey != settings.tileColor ||
+                    lastBackdropAvg != curBackdropAvg ||
+                    lastPctBand != pctBand ||
+                    lastFocused != isFocusedState
+                ) {
                     lastW = w
                     lastH = h
                     lastFillW = safeFillW
                     lastAccent = settings.accentColor
+                    lastThemeKey = settings.tileColor
+                    lastBackdropAvg = curBackdropAvg
+                    lastPctBand = pctBand
                     lastFocused = isFocusedState
 
                     val spec = Themes.getAccentSpec(settings.accentColor, settings.accentName)
@@ -622,13 +665,44 @@ object PanelSurfaceKit {
                         ),
                         null, Shader.TileMode.CLAMP
                     )
+
+                    val themeNormal = Themes.getTheme(settings.tileColor).normalColors
+                    val trackBase = themeNormal.lastOrNull() ?: Color.rgb(16, 24, 52)
+                    trackFillCol = LayoutMetrics.withAlpha(trackBase, if (Themes.isLightSurface(themeNormal)) 115 else 54)
+                    trackPaint.color = trackFillCol
+
+                    val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                    val activeSurface = if (currentPct > 0) {
+                        evalSurface[0] = trackFillCol
+                        evalSurface[1] = cols.first()
+                        evalSurface[2] = cols.last()
+                        evalSurface
+                    } else {
+                        trackOnlySurface[0] = trackFillCol
+                        trackOnlySurface
+                    }
+                    cachedPrimaryTextCol = Themes.getAdaptiveTextColor(
+                        colors = activeSurface,
+                        secondary = false,
+                        accentColor = settings.accentColor,
+                        backdropOverride = drawerBackdrop
+                    )
+                    cachedGlyphHighlightCol = Themes.getAdaptiveHighlightTextColor(
+                        surfaceColors = activeSurface,
+                        tintColor = settings.accentColor,
+                        backdropOverride = drawerBackdrop
+                    )
+                    cachedHaloCol = Themes.getContrastHaloColor(settings.tileColor, cachedPrimaryTextCol, drawerBackdrop, activeSurface)
+                    cachedHaloStrength = Themes.computeDynamicHaloStrength(
+                        textColor = cachedPrimaryTextCol,
+                        surfaceColors = activeSurface,
+                        strong = isFocusedState,
+                        backdropOverride = drawerBackdrop
+                    )
                 }
 
                 canvas.save()
                 canvas.clipPath(clipPath)
-
-                val trackBase = Themes.getTheme(settings.tileColor).normalColors.lastOrNull() ?: Color.rgb(16, 24, 52)
-                trackPaint.color = LayoutMetrics.withAlpha(trackBase, if (Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)) 115 else 54)
                 canvas.drawRect(rect, trackPaint)
                 canvas.drawRect(0f, 0f, fillW, h, fillPaint)
                 canvas.drawRect(0f, 0f, w, h * 0.52f, sheenPaint)
@@ -639,13 +713,16 @@ object PanelSurfaceKit {
                 rect.set(sw * 0.5f, sw * 0.5f, w - sw * 0.5f, h - sw * 0.5f)
                 canvas.drawRoundRect(rect, r, r, borderPaint)
 
-                val primaryTextCol = Themes.getPrimaryTextColor(settings.tileColor)
-                val haloCol = Themes.getContrastHaloColor(settings.tileColor, primaryTextCol)
-                textPaint.color = primaryTextCol
-                glyphStrokePaint.color = primaryTextCol
-                glyphFillPaint.color = Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor)
+                val shadowScale = (0.85f + cachedHaloStrength * 0.28f).coerceIn(1.0f, 1.42f)
+                textPaint.color = cachedPrimaryTextCol
+                glyphStrokePaint.color = cachedPrimaryTextCol
+                glyphFillPaint.color = cachedGlyphHighlightCol
                 glyphStrokePaint.strokeWidth = LayoutMetrics.dpF(ctx, 1.5f)
-                textPaint.setShadowLayer(LayoutMetrics.dpF(ctx, 2.2f), 0f, 0f, LayoutMetrics.withAlpha(haloCol, 150))
+                textPaint.setShadowLayer(
+                    LayoutMetrics.dpF(ctx, 2.2f * shadowScale),
+                    0f, 0f,
+                    LayoutMetrics.withAlpha(cachedHaloCol, (150 * shadowScale).toInt().coerceIn(130, 235))
+                )
 
                 // Draw crisp architectural CAD vector glyph inline instead of raw emoji characters.
                 val padX = LayoutMetrics.dpF(ctx, 13f)
@@ -679,8 +756,8 @@ object PanelSurfaceKit {
                 val bodyPx = LayoutMetrics.fontPx(ctx, LayoutMetrics.TypeRole.BODY)
                 textPaint.textSize = bodyPx
                 textHaloPaint.textSize = bodyPx
-                textHaloPaint.color = haloCol
-                textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(ctx, 1.85f), bodyPx * 0.135f)
+                textHaloPaint.color = cachedHaloCol
+                textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(ctx, 1.85f), bodyPx * 0.135f) * cachedHaloStrength
 
                 val ty = (h / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
                 val titleX = gCx + gR + LayoutMetrics.dpF(ctx, 9f)
@@ -773,6 +850,7 @@ object PanelSurfaceKit {
         sub: String,
         trailingText: String = "›",
         iconTint: Int = 0,
+        elevated: Boolean = true,
         onClick: () -> Unit
     ) = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -812,17 +890,19 @@ object PanelSurfaceKit {
         }
 
         val syncVisuals = {
-            val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-            val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-            val trailIdleCol = Themes.getContrastHighlightTextColor(settings.tileColor, resolved.primary)
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = elevated)
             val focused = hasFocus()
+            val cardCols = glassCardFillColors(settings.accentColor, focused, settings.tileColor)
+            val titleCol = Themes.getAdaptiveTextColor(cardCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+            val subCol = Themes.getAdaptiveTextColor(cardCols, secondary = true, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+            val trailCol = if (focused) titleCol else Themes.getAdaptiveHighlightTextColor(cardCols, resolved.primary, backdropOverride = drawerBackdrop)
             background = glassCardBg(ctx, settings.accentColor, focused, settings.tileColor)
-            titleTv.setTextColor(if (focused) Themes.getActiveGlassTextColor(settings.tileColor) else primaryCol)
-            subTv.setTextColor(if (focused) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true) else secondaryCol)
-            trailTv.setTextColor(if (focused) Themes.getActiveGlassTextColor(settings.tileColor) else trailIdleCol)
-            Themes.applyCrispTextShadow(titleTv, settings.tileColor)
-            Themes.applyCrispTextShadow(subTv, settings.tileColor)
-            Themes.applyCrispTextShadow(trailTv, settings.tileColor)
+            titleTv.setTextColor(titleCol)
+            subTv.setTextColor(subCol)
+            trailTv.setTextColor(trailCol)
+            Themes.applySurfaceTextShadow(titleTv, cardCols, backdropOverride = drawerBackdrop)
+            Themes.applySurfaceTextShadow(subTv, cardCols, backdropOverride = drawerBackdrop)
+            Themes.applySurfaceTextShadow(trailTv, cardCols, backdropOverride = drawerBackdrop)
         }
         syncVisuals()
         settings.addStyleListener(syncVisuals)

@@ -126,17 +126,18 @@ object QuickControlsPanel {
 
                 val syncTileColors = {
                     val active = card.hasFocus()
+                    val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                    val cardCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active, settings.tileColor)
                     card.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
                     titleTv.setTextColor(
-                        if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-                        else Themes.getPrimaryTextColor(settings.tileColor)
+                        Themes.getAdaptiveTextColor(cardCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
                     )
                     subTv.setTextColor(
-                        if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
-                        else Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor)
+                        if (active) Themes.getAdaptiveTextColor(cardCols, secondary = true, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+                        else Themes.getAdaptiveHighlightTextColor(cardCols, settings.accentColor, backdropOverride = drawerBackdrop)
                     )
-                    Themes.applyCrispTextShadow(titleTv, settings.tileColor)
-                    Themes.applyCrispTextShadow(subTv, settings.tileColor)
+                    Themes.applySurfaceTextShadow(titleTv, cardCols, backdropOverride = drawerBackdrop)
+                    Themes.applySurfaceTextShadow(subTv, cardCols, backdropOverride = drawerBackdrop)
                 }
                 syncTileColors()
                 settings.addStyleListener(syncTileColors)

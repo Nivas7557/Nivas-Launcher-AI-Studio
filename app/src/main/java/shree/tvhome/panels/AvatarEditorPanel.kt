@@ -56,8 +56,8 @@ object AvatarEditorPanel {
         val gapV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.01f, minDp = 6, maxDp = 14, horizontal = false)
         val previewSize = LayoutMetrics.dynamicSpace(ctx, ratio = 0.2f, minDp = 120, maxDp = 180, horizontal = false)
         val inputW = LayoutMetrics.dynamicSpace(ctx, ratio = 0.28f, minDp = 210, maxDp = 340, horizontal = true)
-        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-        val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
+        val primaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
+        val secondaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true, secondary = true)
 
         val rootGlass = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -88,7 +88,7 @@ object AvatarEditorPanel {
                 LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.HEADING)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(primaryCol)
-                Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
+                Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true, strong = true)
             })
         }
         rootGlass.addView(headerRow)
@@ -150,13 +150,14 @@ object AvatarEditorPanel {
                     canvas.drawCircle(cx, cy, r, fillPaint)
                     val accentSurf = intArrayOf(settings.accentColor)
                     val initialCol = Themes.getAdaptiveTextColor(accentSurf, secondary = false, backdropOverride = accentSurf)
-                    val haloCol = Themes.getContrastHaloColor(settings.tileColor, initialCol, accentSurf)
+                    val haloCol = Themes.getContrastHaloColor(settings.tileColor, initialCol, accentSurf, accentSurf)
+                    val haloStrength = Themes.computeDynamicHaloStrength(initialCol, accentSurf, strong = false, backdropOverride = accentSurf)
                     val sz = r * 0.65f
                     textPaint.textSize = sz
                     textPaint.color = initialCol
                     textHaloPaint.textSize = sz
                     textHaloPaint.color = haloCol
-                    textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 2f), sz * 0.13f)
+                    textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 2f), sz * 0.13f) * haloStrength
                     val initial = settings.userName.ifBlank { "A" }.trim().first().uppercaseChar().toString()
                     val ty = cy - ((textPaint.descent() + textPaint.ascent()) / 2f)
                     canvas.drawText(initial, cx, ty, textHaloPaint)
@@ -182,7 +183,7 @@ object AvatarEditorPanel {
             setText(settings.userName)
             setTextColor(primaryCol)
             setHintTextColor(secondaryCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor)
+            Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
             setPadding(gapH, gapV, gapH, gapV)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
@@ -280,25 +281,27 @@ object AvatarEditorPanel {
 
     private fun makeGlossBtn(ctx: Context, settings: AppSettings, label: String, highlight: Boolean, onClick: () -> Unit) =
         ContrastTextView(ctx).apply {
-            val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-            val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
+            val dialogBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
             text = label
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(if (highlight) activeCol else normalCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor)
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
             val padH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 6, maxDp = 12, horizontal = true)
             val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 6, maxDp = 12, horizontal = false)
             setPadding(padH, padV, padH, padV)
-            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, highlight, settings.tileColor)
+            val syncBtnStyle = { focused: Boolean ->
+                val active = focused || highlight
+                val cardCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active, settings.tileColor)
+                background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor, focused = focused)
+                setTextColor(Themes.getAdaptiveTextColor(cardCols, false, settings.accentColor, backdropOverride = dialogBackdrop))
+                Themes.applySurfaceTextShadow(this, cardCols, backdropOverride = dialogBackdrop)
+            }
+            syncBtnStyle(false)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 4f)
-                val active = f || highlight
-                v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-                setTextColor(if (active) activeCol else normalCol)
+                syncBtnStyle(f)
             }
             setOnClickListener { onClick() }
         }

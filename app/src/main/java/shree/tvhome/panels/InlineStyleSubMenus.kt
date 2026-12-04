@@ -98,6 +98,8 @@ object InlineStyleSubMenus {
             }
 
             val syncContainerBg = {
+                val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                val subCols = Themes.getGlassPanelColors(settings.tileColor, settings.accentColor, elevated = false)
                 background = PanelSurfaceKit.glassContainerBg(
                     ctx = ctx,
                     themeKey = settings.tileColor,
@@ -105,8 +107,8 @@ object InlineStyleSubMenus {
                     cornerRadiusDp = 14f,
                     elevated = false
                 )
-                hintTv.setTextColor(Themes.getSecondaryTextColor(settings.tileColor))
-                Themes.applyCrispTextShadow(hintTv, settings.tileColor)
+                hintTv.setTextColor(Themes.getAdaptiveTextColor(subCols, secondary = true, accentColor = settings.accentColor, backdropOverride = drawerBackdrop))
+                Themes.applySurfaceTextShadow(hintTv, subCols, backdropOverride = drawerBackdrop)
             }
             syncContainerBg()
             settings.addStyleListener(syncContainerBg)
@@ -144,15 +146,18 @@ object InlineStyleSubMenus {
         val buttons = ArrayList<Pair<String, ContrastTextView>>()
         val refreshButtons = {
             val cur = getCurrent()
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val idleCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = false, themeKey = settings.tileColor)
+            val activeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = true, themeKey = settings.tileColor)
+            val idleText = Themes.getAdaptiveTextColor(idleCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+            val activeText = Themes.getAdaptiveTextColor(activeCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
             buttons.forEach { (k, tv) ->
                 getDynamicLabel?.let { tv.text = it(k) }
                 val active = tv.hasFocus() || k == cur
+                val cardCols = if (active) activeCols else idleCols
                 tv.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-                tv.setTextColor(
-                    if (active) Themes.getActiveGlassTextColor(settings.tileColor)
-                    else Themes.getPrimaryTextColor(settings.tileColor)
-                )
-                Themes.applyCrispTextShadow(tv, settings.tileColor)
+                tv.setTextColor(if (active) activeText else idleText)
+                Themes.applySurfaceTextShadow(tv, cardCols, backdropOverride = drawerBackdrop)
             }
         }
 
@@ -337,22 +342,14 @@ object InlineStyleSubMenus {
                     settings.motionStyle == motionKey &&
                     settings.liveWallpaperMode == sceneKey
                 val active = card.hasFocus() || isMatched
-                card.background = PanelSurfaceKit.glassCardBg(
-                    ctx,
-                    if (active) pAccent else settings.accentColor,
-                    active,
-                    settings.tileColor
-                )
-                titleTv.setTextColor(
-                    if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-                    else Themes.getPrimaryTextColor(settings.tileColor)
-                )
-                subTv.setTextColor(
-                    if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
-                    else Themes.getSecondaryTextColor(settings.tileColor)
-                )
-                Themes.applyCrispTextShadow(titleTv, settings.tileColor)
-                Themes.applyCrispTextShadow(subTv, settings.tileColor)
+                val effAccent = if (active) pAccent else settings.accentColor
+                val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                val cardCols = PanelSurfaceKit.glassCardFillColors(effAccent, active, settings.tileColor)
+                card.background = PanelSurfaceKit.glassCardBg(ctx, effAccent, active, settings.tileColor)
+                titleTv.setTextColor(Themes.getAdaptiveTextColor(cardCols, secondary = false, accentColor = effAccent, backdropOverride = drawerBackdrop))
+                subTv.setTextColor(Themes.getAdaptiveTextColor(cardCols, secondary = true, accentColor = effAccent, backdropOverride = drawerBackdrop))
+                Themes.applySurfaceTextShadow(titleTv, cardCols, backdropOverride = drawerBackdrop)
+                Themes.applySurfaceTextShadow(subTv, cardCols, backdropOverride = drawerBackdrop)
             }
             syncVisual()
 
@@ -445,17 +442,13 @@ object InlineStyleSubMenus {
 
         val syncSaveVisual: () -> Unit = {
             val active = saveCard.hasFocus()
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val cardCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active, settings.tileColor)
             saveCard.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-            saveTitle.setTextColor(
-                if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-                else Themes.getPrimaryTextColor(settings.tileColor)
-            )
-            saveSub.setTextColor(
-                if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
-                else Themes.getSecondaryTextColor(settings.tileColor)
-            )
-            Themes.applyCrispTextShadow(saveTitle, settings.tileColor)
-            Themes.applyCrispTextShadow(saveSub, settings.tileColor)
+            saveTitle.setTextColor(Themes.getAdaptiveTextColor(cardCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop))
+            saveSub.setTextColor(Themes.getAdaptiveTextColor(cardCols, secondary = true, accentColor = settings.accentColor, backdropOverride = drawerBackdrop))
+            Themes.applySurfaceTextShadow(saveTitle, cardCols, backdropOverride = drawerBackdrop)
+            Themes.applySurfaceTextShadow(saveSub, cardCols, backdropOverride = drawerBackdrop)
         }
         syncSaveVisual()
         saveCard.setOnFocusChangeListener { v, f ->
@@ -639,14 +632,17 @@ object InlineStyleSubMenus {
         val chipMinW = LayoutMetrics.dp(ctx, Themes.MIN_TEXT_CHIP_DP + 14)
         val buttons = ArrayList<Pair<String, ContrastTextView>>()
         val syncButtons: () -> Unit = {
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val idleCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, false, settings.tileColor)
+            val activeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, true, settings.tileColor)
+            val idleText = Themes.getAdaptiveTextColor(idleCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+            val activeText = Themes.getAdaptiveTextColor(activeCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
             buttons.forEach { (key, btn) ->
                 val active = btn.hasFocus() || settings.motionStyle == key
+                val cardCols = if (active) activeCols else idleCols
                 btn.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-                btn.setTextColor(
-                    if (active) Themes.getActiveGlassTextColor(settings.tileColor)
-                    else Themes.getPrimaryTextColor(settings.tileColor)
-                )
-                Themes.applyCrispTextShadow(btn, settings.tileColor)
+                btn.setTextColor(if (active) activeText else idleText)
+                Themes.applySurfaceTextShadow(btn, cardCols, backdropOverride = drawerBackdrop)
             }
         }
 

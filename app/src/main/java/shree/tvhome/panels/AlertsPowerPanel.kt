@@ -79,8 +79,8 @@ object AlertsPowerPanel {
             text = "LIVE SYSTEM ALERTS (0)"
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor))
-            Themes.applyCrispTextShadow(this, settings.tileColor)
+            setTextColor(Themes.getPanelHighlightTextColor(settings.tileColor, settings.accentColor, settings.accentColor, elevated = true))
+            Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true)
         }
         topBar.addView(headerCountTv)
         topBar.addView(LinearLayout(ctx), LinearLayout.LayoutParams(0, 1, 1f))
@@ -90,24 +90,25 @@ object AlertsPowerPanel {
             clipChildren = false
             clipToPadding = false
         }
-        val emptyTv = emptyAlertView(ctx, Themes.getSecondaryTextColor(settings.tileColor), settings.tileColor)
+        val emptySecCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, secondary = true)
+        val emptyTv = emptyAlertView(ctx, emptySecCol, settings)
         listHolder.addView(emptyTv)
 
         val pooledCards = HashMap<String, LinearLayout>()
 
         lateinit var clearBtn: ContrastTextView
         val syncAlertsInPlace = {
-            val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-            val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-            headerCountTv.setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor))
-            Themes.applyCrispTextShadow(headerCountTv, settings.tileColor)
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val secondaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, secondary = true)
+            headerCountTv.setTextColor(Themes.getPanelHighlightTextColor(settings.tileColor, settings.accentColor, settings.accentColor, elevated = true))
+            Themes.applyPanelTextShadow(headerCountTv, settings.tileColor, settings.accentColor, elevated = true)
             emptyTv.setTextColor(secondaryCol)
-            Themes.applyCrispTextShadow(emptyTv, settings.tileColor)
-            clearBtn.setTextColor(
-                if (clearBtn.hasFocus()) Themes.getActiveGlassTextColor(settings.tileColor) else primaryCol
-            )
-            Themes.applyCrispTextShadow(clearBtn, settings.tileColor)
-            clearBtn.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, clearBtn.hasFocus(), settings.tileColor)
+            Themes.applyPanelTextShadow(emptyTv, settings.tileColor, settings.accentColor, elevated = true)
+            val clearFocused = clearBtn.hasFocus()
+            val clearCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, clearFocused, settings.tileColor)
+            clearBtn.setTextColor(Themes.getAdaptiveTextColor(clearCols, false, settings.accentColor, backdropOverride = drawerBackdrop))
+            Themes.applySurfaceTextShadow(clearBtn, clearCols, backdropOverride = drawerBackdrop)
+            clearBtn.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, clearFocused, settings.tileColor)
 
             val granted = AlertsListener.isPermissionGranted(ctx)
             permHeader.visibility = if (granted) View.GONE else View.VISIBLE
@@ -170,16 +171,20 @@ object AlertsPowerPanel {
             text = "Clear All"
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
-            Themes.applyCrispTextShadow(this, settings.tileColor)
+            val initBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val initCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, false, settings.tileColor)
+            setTextColor(Themes.getAdaptiveTextColor(initCols, false, settings.accentColor, backdropOverride = initBackdrop))
+            Themes.applySurfaceTextShadow(this, initCols, backdropOverride = initBackdrop)
             setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
             isFocusable = true
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+                val curBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+                val cols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, f, settings.tileColor)
                 v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
-                setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
-                Themes.applyCrispTextShadow(this, settings.tileColor)
+                setTextColor(Themes.getAdaptiveTextColor(cols, false, settings.accentColor, backdropOverride = curBackdrop))
+                Themes.applySurfaceTextShadow(this, cols, backdropOverride = curBackdrop)
             }
             setOnClickListener {
                 AlertsListener.clearAllAlerts()
@@ -278,24 +283,26 @@ object AlertsPowerPanel {
 
     private fun syncAlertCardColors(ctx: Context, settings: AppSettings, card: LinearLayout) {
         val focused = card.hasFocus()
-        val primaryCol = if (focused) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false) else Themes.getPrimaryTextColor(settings.tileColor)
-        val secondaryCol = if (focused) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true) else Themes.getSecondaryTextColor(settings.tileColor)
+        val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+        val cardCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, focused, settings.tileColor)
+        val primaryCol = Themes.getAdaptiveTextColor(cardCols, false, settings.accentColor, backdropOverride = drawerBackdrop)
+        val secondaryCol = Themes.getAdaptiveTextColor(cardCols, true, settings.accentColor, backdropOverride = drawerBackdrop)
         card.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, focused, settings.tileColor)
         card.findViewWithTag<TextView>("alert_app")?.let {
-            it.setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor))
-            Themes.applyCrispTextShadow(it, settings.tileColor)
+            it.setTextColor(Themes.getAdaptiveHighlightTextColor(cardCols, settings.accentColor, backdropOverride = drawerBackdrop))
+            Themes.applySurfaceTextShadow(it, cardCols, backdropOverride = drawerBackdrop)
         }
         card.findViewWithTag<TextView>("alert_time")?.let {
             it.setTextColor(secondaryCol)
-            Themes.applyCrispTextShadow(it, settings.tileColor)
+            Themes.applySurfaceTextShadow(it, cardCols, backdropOverride = drawerBackdrop)
         }
         card.findViewWithTag<TextView>("alert_title")?.let {
             it.setTextColor(primaryCol)
-            Themes.applyCrispTextShadow(it, settings.tileColor)
+            Themes.applySurfaceTextShadow(it, cardCols, backdropOverride = drawerBackdrop)
         }
         card.findViewWithTag<TextView>("alert_body")?.let {
             it.setTextColor(secondaryCol)
-            Themes.applyCrispTextShadow(it, settings.tileColor)
+            Themes.applySurfaceTextShadow(it, cardCols, backdropOverride = drawerBackdrop)
         }
     }
 
@@ -337,11 +344,11 @@ object AlertsPowerPanel {
         )
     }
 
-    private fun emptyAlertView(ctx: Context, textCol: Int, themeKey: String): ContrastTextView = ContrastTextView(ctx).apply {
+    private fun emptyAlertView(ctx: Context, textCol: Int, settings: AppSettings): ContrastTextView = ContrastTextView(ctx).apply {
         text = "No active notifications right now"
         LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
         setTextColor(textCol)
-        Themes.applyCrispTextShadow(this, themeKey)
+        Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true)
         gravity = android.view.Gravity.CENTER
         setPadding(0, dp(ctx, 28), 0, dp(ctx, 28))
     }

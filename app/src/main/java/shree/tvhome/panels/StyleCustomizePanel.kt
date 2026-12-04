@@ -776,21 +776,22 @@ object StyleCustomizePanel {
 
         val syncVisuals = {
             val focused = hasFocus()
+            val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+            val cardCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, focused, settings.tileColor)
+            val titleCol = Themes.getAdaptiveTextColor(cardCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, focused, settings.tileColor)
-            titleTv.setTextColor(
-                if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
-                else Themes.getPrimaryTextColor(settings.tileColor)
-            )
+            titleTv.setTextColor(titleCol)
             valPill.text = getValueLabel()
-            val accentCol = Themes.getContrastHighlightTextColor(settings.tileColor, badgeStyle.primary)
-            val activeTextCol = Themes.getActiveGlassTextColor(settings.tileColor)
-            valPill.setTextColor(if (focused) activeTextCol else accentCol)
+            val pillFillCols = intArrayOf(
+                LayoutMetrics.withAlpha(badgeStyle.primary, if (focused) 88 else 46),
+                LayoutMetrics.withAlpha(badgeStyle.secondary, if (focused) 50 else 24)
+            )
+            val pillCol = if (focused) titleCol else Themes.getAdaptiveHighlightTextColor(pillFillCols, badgeStyle.primary, backdropOverride = drawerBackdrop)
+            val arrowCol = if (focused) titleCol else Themes.getAdaptiveHighlightTextColor(cardCols, badgeStyle.primary, backdropOverride = drawerBackdrop)
+            valPill.setTextColor(pillCol)
             valPill.background = PanelSurfaceKit.crystalGlassBg(
                 ctx = ctx,
-                fillColors = intArrayOf(
-                    LayoutMetrics.withAlpha(badgeStyle.primary, if (focused) 88 else 46),
-                    LayoutMetrics.withAlpha(badgeStyle.secondary, if (focused) 50 else 24)
-                ),
+                fillColors = pillFillCols,
                 accent = badgeStyle.primary,
                 focused = focused,
                 cornerRadiusDp = 999f,
@@ -798,10 +799,10 @@ object StyleCustomizePanel {
                 sheenTopAlpha = if (focused) 56 else 32,
                 diagonalSheenAlpha = 12
             )
-            arrowTv.setTextColor(if (focused) activeTextCol else accentCol)
-            Themes.applyCrispTextShadow(titleTv, settings.tileColor)
-            Themes.applyCrispTextShadow(valPill, settings.tileColor)
-            Themes.applyCrispTextShadow(arrowTv, settings.tileColor)
+            arrowTv.setTextColor(arrowCol)
+            Themes.applySurfaceTextShadow(titleTv, cardCols, backdropOverride = drawerBackdrop)
+            Themes.applySurfaceTextShadow(valPill, pillFillCols, backdropOverride = drawerBackdrop)
+            Themes.applySurfaceTextShadow(arrowTv, cardCols, backdropOverride = drawerBackdrop)
         }
         syncVisuals()
         syncRegistry.add(syncVisuals)
@@ -824,8 +825,9 @@ object StyleCustomizePanel {
         val padH = LayoutMetrics.dynamicSpace(ctx, 0.022f, 16, 28, true)
         val padV = LayoutMetrics.dynamicSpace(ctx, 0.020f, 14, 22, false)
         val gap = LayoutMetrics.dynamicSpace(ctx, 0.010f, 6, 12, false)
-        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-        val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
+        val dialogBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
+        val primaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
+        val secondaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true, secondary = true)
 
         var selectedStyle = settings.greetingStyle
         var selectedFont = settings.greetingFont
@@ -848,15 +850,16 @@ object StyleCustomizePanel {
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.HEADING)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
+            Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true, strong = true)
             setPadding(0, 0, 0, gap)
         })
 
+        val previewCardCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = true, themeKey = settings.tileColor)
         val previewTv = ContrastTextView(ctx).apply {
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.SUBTITLE)
             gravity = Gravity.CENTER
-            setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
-            Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
+            setTextColor(Themes.getAdaptiveTextColor(previewCardCols, secondary = false, accentColor = settings.accentColor, backdropOverride = dialogBackdrop))
+            Themes.applySurfaceTextShadow(this, previewCardCols, strong = true, backdropOverride = dialogBackdrop)
             setPadding(padH, padV / 2, padH, padV / 2)
             background = PanelSurfaceKit.glassPillBg(ctx, settings.accentColor, focused = true, themeKey = settings.tileColor)
         }
@@ -869,7 +872,7 @@ object StyleCustomizePanel {
             setText(settings.greetingPhrase)
             setTextColor(primaryCol)
             setHintTextColor(secondaryCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor)
+            Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
             setPadding(padH / 2, padV / 2, padH / 2, padV / 2)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
@@ -893,8 +896,20 @@ object StyleCustomizePanel {
         val styleViews = ArrayList<ContrastTextView>()
         val chipPadH = LayoutMetrics.dp(ctx, 6)
         val chipPadV = LayoutMetrics.dp(ctx, 8)
+        val idleChipCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = false, themeKey = settings.tileColor)
+        val activeChipCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = true, themeKey = settings.tileColor)
+        val idleChipText = Themes.getAdaptiveTextColor(idleChipCols, secondary = false, accentColor = settings.accentColor, backdropOverride = dialogBackdrop)
+        val activeChipText = Themes.getAdaptiveTextColor(activeChipCols, secondary = false, accentColor = settings.accentColor, backdropOverride = dialogBackdrop)
 
-        val activeChipText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+        val syncChipVisual = { v: ContrastTextView, selected: Boolean ->
+            val focused = v.hasFocus()
+            val active = focused || selected
+            val surfCols = if (active) activeChipCols else idleChipCols
+            v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor, focused = focused)
+            v.setTextColor(if (active) activeChipText else idleChipText)
+            Themes.applySurfaceTextShadow(v, surfCols, backdropOverride = dialogBackdrop)
+        }
+
         Themes.GREETING_STYLES.forEachIndexed { idx, spec ->
             val chip = ContrastTextView(ctx).apply {
                 text = spec.label
@@ -903,23 +918,19 @@ object StyleCustomizePanel {
                 gravity = Gravity.CENTER
                 isFocusable = true; isClickable = true
                 setPadding(chipPadH, chipPadV, chipPadH, chipPadV)
-                Themes.applyCrispTextShadow(this, settings.tileColor)
                 setOnClickListener {
                     selectedStyle = spec.key
                     styleViews.forEachIndexed { i, v ->
-                        val active = Themes.GREETING_STYLES[i].key == selectedStyle
-                        v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-                        v.setTextColor(if (active) activeChipText else primaryCol)
+                        syncChipVisual(v, Themes.GREETING_STYLES[i].key == selectedStyle)
                     }
                     updateLivePreview()
                 }
                 setOnFocusChangeListener { v, f ->
                     AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+                    syncChipVisual(this, spec.key == selectedStyle)
                 }
             }
-            val initActive = spec.key == selectedStyle
-            chip.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, initActive, settings.tileColor)
-            chip.setTextColor(if (initActive) activeChipText else primaryCol)
+            syncChipVisual(chip, spec.key == selectedStyle)
             styleViews.add(chip)
             styleRow.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 if (idx < Themes.GREETING_STYLES.lastIndex) rightMargin = gap / 2
@@ -937,23 +948,19 @@ object StyleCustomizePanel {
                 gravity = Gravity.CENTER
                 isFocusable = true; isClickable = true
                 setPadding(chipPadH, chipPadV, chipPadH, chipPadV)
-                Themes.applyCrispTextShadow(this, settings.tileColor)
                 setOnClickListener {
                     selectedFont = fSpec.key
                     fontViews.forEachIndexed { i, v ->
-                        val active = Themes.GREETING_FONTS[i].key == selectedFont
-                        v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-                        v.setTextColor(if (active) activeChipText else primaryCol)
+                        syncChipVisual(v, Themes.GREETING_FONTS[i].key == selectedFont)
                     }
                     updateLivePreview()
                 }
                 setOnFocusChangeListener { v, f ->
                     AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
+                    syncChipVisual(this, fSpec.key == selectedFont)
                 }
             }
-            val initActive = fSpec.key == selectedFont
-            chip.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, initActive, settings.tileColor)
-            chip.setTextColor(if (initActive) activeChipText else primaryCol)
+            syncChipVisual(chip, fSpec.key == selectedFont)
             fontViews.add(chip)
             fontRow.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 if (idx < Themes.GREETING_FONTS.lastIndex) rightMargin = gap / 2
@@ -965,8 +972,8 @@ object StyleCustomizePanel {
 
         val btnH = LayoutMetrics.dynamicSpace(ctx, 0.056f, 36, 48, false)
         val btnRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        btnRow.addView(makeDialogBtn(ctx, settings, "Cancel", false) { dialog.dismiss() }, LinearLayout.LayoutParams(0, btnH, 1f).apply { rightMargin = gap })
-        btnRow.addView(makeDialogBtn(ctx, settings, "✓ Apply", true) {
+        btnRow.addView(makeDialogBtn(ctx, settings, "Cancel", false, dialogBackdrop) { dialog.dismiss() }, LinearLayout.LayoutParams(0, btnH, 1f).apply { rightMargin = gap })
+        btnRow.addView(makeDialogBtn(ctx, settings, "✓ Apply", true, dialogBackdrop) {
             settings.batchUpdate {
                 settings.greetingStyle = selectedStyle
                 settings.greetingFont = selectedFont
@@ -986,23 +993,35 @@ object StyleCustomizePanel {
         dialog.show()
     }
 
-    private fun makeDialogBtn(ctx: Context, settings: AppSettings, label: String, highlight: Boolean, onClick: () -> Unit) = ContrastTextView(ctx).apply {
-        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-        val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
+    private fun makeDialogBtn(
+        ctx: Context,
+        settings: AppSettings,
+        label: String,
+        highlight: Boolean,
+        dialogBackdrop: IntArray,
+        onClick: () -> Unit
+    ) = ContrastTextView(ctx).apply {
+        val idleCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, false, settings.tileColor)
+        val activeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, true, settings.tileColor)
+        val normalCol = Themes.getAdaptiveTextColor(idleCols, secondary = false, accentColor = settings.accentColor, backdropOverride = dialogBackdrop)
+        val activeCol = Themes.getAdaptiveTextColor(activeCols, secondary = false, accentColor = settings.accentColor, backdropOverride = dialogBackdrop)
         text = label
         LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(if (highlight) activeCol else normalCol)
-        Themes.applyCrispTextShadow(this, settings.tileColor)
         gravity = Gravity.CENTER
         isFocusable = true
         isClickable = true
-        background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, highlight, settings.tileColor)
+        val applyBtnState = { focused: Boolean ->
+            val active = focused || highlight
+            val surfCols = if (active) activeCols else idleCols
+            background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor, focused = focused)
+            setTextColor(if (active) activeCol else normalCol)
+            Themes.applySurfaceTextShadow(this, surfCols, backdropOverride = dialogBackdrop)
+        }
+        applyBtnState(false)
         setOnFocusChangeListener { v, f ->
             AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
-            val active = f || highlight
-            v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-            setTextColor(if (active) activeCol else normalCol)
+            applyBtnState(f)
         }
         setOnClickListener { onClick() }
     }

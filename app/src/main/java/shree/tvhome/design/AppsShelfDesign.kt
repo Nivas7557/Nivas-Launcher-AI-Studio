@@ -192,11 +192,9 @@ object AppsShelfDesign {
                         LayoutMetrics.applyFocusSpring(v, f, 1.05f, 4f)
                         v.background = badgeBg(ctx, f, settings)
                         (v as? TextView)?.let { tv ->
-                            tv.setTextColor(
-                                if (f) Themes.getActiveGlassTextColor(settings.tileColor)
-                                else Themes.getPrimaryTextColor(settings.tileColor)
-                            )
-                            Themes.applyCrispTextShadow(tv, settings.tileColor)
+                            val pillCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, f, settings.tileColor)
+                            tv.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = settings.accentColor))
+                            Themes.applySurfaceTextShadow(tv, pillCols)
                         }
                     }
                     setOnClickListener {
@@ -218,18 +216,18 @@ object AppsShelfDesign {
             addView(countTv)
 
             val syncHeaderColors = {
-                val primaryCol = Themes.getPrimaryTextColor(settings?.tileColor)
-                val secondaryCol = Themes.getSecondaryTextColor(settings?.tileColor)
+                val accent = settings?.accentColor ?: Color.rgb(72, 196, 255)
+                val themeKey = settings?.tileColor
                 val sortFocused = sortPill?.hasFocus() == true
-                titleTv.setTextColor(primaryCol)
-                Themes.applyCrispTextShadow(titleTv, settings?.tileColor)
-                sortPill?.setTextColor(
-                    if (sortFocused) Themes.getActiveGlassTextColor(settings?.tileColor) else primaryCol
-                )
-                sortPill?.let { Themes.applyCrispTextShadow(it, settings?.tileColor) }
+                val headerCols = PanelSurfaceKit.glassCardFillColors(accent, false, themeKey)
+                val sortCols = PanelSurfaceKit.glassCardFillColors(accent, sortFocused, themeKey)
+                titleTv.setTextColor(Themes.getAdaptiveTextColor(headerCols, secondary = false, accentColor = accent))
+                Themes.applySurfaceTextShadow(titleTv, headerCols)
+                sortPill?.setTextColor(Themes.getAdaptiveTextColor(sortCols, secondary = false, accentColor = accent))
+                sortPill?.let { Themes.applySurfaceTextShadow(it, sortCols) }
                 sortPill?.background = badgeBg(ctx, sortFocused, settings)
-                countTv.setTextColor(secondaryCol)
-                Themes.applyCrispTextShadow(countTv, settings?.tileColor)
+                countTv.setTextColor(Themes.getAdaptiveTextColor(headerCols, secondary = true, accentColor = accent))
+                Themes.applySurfaceTextShadow(countTv, headerCols)
                 countTv.background = badgeBg(ctx, false, settings)
             }
             syncHeaderColors()

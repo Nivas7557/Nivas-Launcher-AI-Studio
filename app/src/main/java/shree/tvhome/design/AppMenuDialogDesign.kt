@@ -46,8 +46,9 @@ object AppMenuDialogDesign {
         val padH = LayoutMetrics.dynamicSpace(ctx, 0.020f, 16, 26, true)
         val padV = LayoutMetrics.dynamicSpace(ctx, 0.020f, 14, 22, false)
         val gap = LayoutMetrics.dynamicSpace(ctx, 0.010f, 6, 12, false)
-        val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-        val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
+        val dialogBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
+        val primaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
+        val secondaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true, secondary = true)
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
@@ -76,14 +77,14 @@ object AppMenuDialogDesign {
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.HEADING)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor)
+            Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
         })
         titleCol.addView(ContrastTextView(ctx).apply {
             text = pkg
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             typeface = Typeface.MONOSPACE
             setTextColor(secondaryCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor)
+            Themes.applyPanelTextShadow(this, settings.tileColor, settings.accentColor, elevated = true, dialogStrong = true)
         })
         header.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
@@ -106,7 +107,12 @@ object AppMenuDialogDesign {
                 val badge = FrameLayout(ctx).apply {
                     background = PanelSurfaceKit.glassBadgeBg(ctx, tint, resolved.secondary, cornerRadiusDp = 8f)
                     addView(
-                        VectorGlyphDesign(ctx, resolved.glyphKey, Themes.getContrastHighlightTextColor(settings.tileColor, tint), resolved.secondary).apply {
+                        VectorGlyphDesign(
+                            ctx,
+                            resolved.glyphKey,
+                            Themes.getPanelHighlightTextColor(settings.tileColor, tint, settings.accentColor, elevated = true, dialogStrong = true),
+                            resolved.secondary
+                        ).apply {
                             if (flipX) rotation = 180f
                         },
                         FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER)
@@ -117,16 +123,15 @@ object AppMenuDialogDesign {
                     LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(primaryCol)
-                    Themes.applyCrispTextShadow(this, settings.tileColor)
                 }
                 val subTv = ContrastTextView(ctx).apply {
                     text = sub
                     LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
                     setTextColor(secondaryCol)
-                    Themes.applyCrispTextShadow(this, settings.tileColor)
                 }
                 val syncCardBg = {
                     val focused = hasFocus()
+                    val cardCols = PanelSurfaceKit.glassCardFillColors(tint, focused, settings.tileColor)
                     background = PanelSurfaceKit.glassCardBg(
                         ctx = ctx,
                         accent = tint,
@@ -134,12 +139,10 @@ object AppMenuDialogDesign {
                         themeKey = settings.tileColor,
                         cornerRadiusDp = 18f
                     )
-                    titleTv.setTextColor(
-                        if (focused) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false) else primaryCol
-                    )
-                    subTv.setTextColor(
-                        if (focused) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true) else secondaryCol
-                    )
+                    titleTv.setTextColor(Themes.getAdaptiveTextColor(cardCols, secondary = false, accentColor = tint, backdropOverride = dialogBackdrop))
+                    subTv.setTextColor(Themes.getAdaptiveTextColor(cardCols, secondary = true, accentColor = tint, backdropOverride = dialogBackdrop))
+                    Themes.applySurfaceTextShadow(titleTv, cardCols, backdropOverride = dialogBackdrop)
+                    Themes.applySurfaceTextShadow(subTv, cardCols, backdropOverride = dialogBackdrop)
                 }
                 syncCardBg()
                 setOnFocusChangeListener { v, f ->
@@ -219,11 +222,12 @@ object AppMenuDialogDesign {
         )
         val pkgInfo = try { pm.getPackageInfo(pkg, 0) } catch (_: Exception) { null }
         val verName = pkgInfo?.versionName ?: "1.0"
+        val infoCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = false, themeKey = settings.tileColor)
         infoSheet.addView(ContrastTextView(ctx).apply {
             text = "Version: $verName\nPackage: $pkg\nStorage & App Management"
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
-            setTextColor(primaryCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor)
+            setTextColor(Themes.getAdaptiveTextColor(infoCols, secondary = false, accentColor = settings.accentColor, backdropOverride = dialogBackdrop))
+            Themes.applySurfaceTextShadow(this, infoCols, backdropOverride = dialogBackdrop)
             setPadding(padH / 2, padV / 2, padH / 2, padV / 2)
             background = PanelSurfaceKit.glassCardBg(
                 ctx = ctx,

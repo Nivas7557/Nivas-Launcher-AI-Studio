@@ -204,6 +204,33 @@ class PanelHub(
         }
     }
 
+    private fun syncBackCrumbStyle() {
+        val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+        val focused = backCrumb.hasFocus()
+        val cardCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, focused, settings.tileColor)
+        backCrumb.setTextColor(
+            Themes.getAdaptiveTextColor(cardCols, secondary = false, accentColor = settings.accentColor, backdropOverride = drawerBackdrop)
+        )
+        Themes.applySurfaceTextShadow(backCrumb, cardCols, backdropOverride = drawerBackdrop)
+        backCrumb.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, focused, settings.tileColor)
+    }
+
+    private fun syncCloseBtnStyle() {
+        val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
+        val closeFocused = closeX.hasFocus()
+        val closeCols = if (closeFocused) {
+            intArrayOf(Color.argb(145, 255, 82, 98), Color.argb(105, 195, 36, 62))
+        } else {
+            intArrayOf(Color.argb(46, 255, 255, 255), Color.argb(24, 185, 210, 245))
+        }
+        val accentTint = if (closeFocused) Color.rgb(255, 96, 118) else settings.accentColor
+        closeX.setTextColor(
+            Themes.getAdaptiveTextColor(closeCols, secondary = false, accentColor = accentTint, backdropOverride = drawerBackdrop)
+        )
+        Themes.applySurfaceTextShadow(closeX, closeCols, backdropOverride = drawerBackdrop)
+        closeX.background = closeBtnBg(closeFocused)
+    }
+
     private fun syncDrawerBackgroundAndChromeColors() {
         drawerLayout.background = PanelSurfaceKit.glassContainerBg(
             context,
@@ -213,23 +240,13 @@ class PanelHub(
             elevated = true
         )
         if (chromeBuilt) {
-            val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-            val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
+            val primaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true)
+            val secondaryCol = Themes.getPanelTextColor(settings.tileColor, settings.accentColor, elevated = true, secondary = true)
             headerTitleTv.setTextColor(primaryCol)
-            Themes.applyCrispTextShadow(headerTitleTv, settings.tileColor, strong = true)
-            val closeFocused = closeX.hasFocus()
-            if (closeFocused) {
-                val focusRedCols = intArrayOf(Color.argb(145, 255, 82, 98), Color.argb(105, 195, 36, 62))
-                closeX.setTextColor(Themes.getAdaptiveTextColor(focusRedCols, secondary = false, accentColor = Color.rgb(255, 96, 118)))
-            } else {
-                closeX.setTextColor(primaryCol)
-            }
-            Themes.applyCrispTextShadow(closeX, settings.tileColor)
-            closeX.background = closeBtnBg(closeFocused)
+            Themes.applyPanelTextShadow(headerTitleTv, settings.tileColor, settings.accentColor, elevated = true, strong = true)
             dividerView.setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 42))
-            backCrumb.setTextColor(if (backCrumb.hasFocus()) Themes.getActiveGlassTextColor(settings.tileColor) else primaryCol)
-            Themes.applyCrispTextShadow(backCrumb, settings.tileColor)
-            backCrumb.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, backCrumb.hasFocus(), settings.tileColor)
+            syncCloseBtnStyle()
+            syncBackCrumbStyle()
         }
     }
 
@@ -367,9 +384,7 @@ class PanelHub(
             setPadding(padH / 2, padV / 4, padH / 2, padV / 4)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
-                setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
-                Themes.applyCrispTextShadow(this, settings.tileColor)
-                v.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, f, settings.tileColor)
+                syncBackCrumbStyle()
             }
             setOnClickListener { open(activeBackTarget) }
         }
@@ -399,14 +414,7 @@ class PanelHub(
             isClickable = true
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.12f, 6f)
-                if (f) {
-                    val focusRedCols = intArrayOf(Color.argb(145, 255, 82, 98), Color.argb(105, 195, 36, 62))
-                    setTextColor(Themes.getAdaptiveTextColor(focusRedCols, secondary = false, accentColor = Color.rgb(255, 96, 118)))
-                } else {
-                    setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
-                }
-                Themes.applyCrispTextShadow(this, settings.tileColor)
-                v.background = closeBtnBg(f)
+                syncCloseBtnStyle()
             }
             setOnClickListener { close() }
         }
@@ -435,7 +443,7 @@ class PanelHub(
             activeBackTarget = parentMode
             backCrumb.text = "‹ $parentLabel"
             backCrumb.visibility = View.VISIBLE
-            backCrumb.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, backCrumb.hasFocus(), settings.tileColor)
+            syncBackCrumbStyle()
         } else {
             backCrumb.visibility = View.GONE
         }

@@ -422,12 +422,13 @@ object AppTileDesign {
 
         val badgeStr = settings.iconBadge
         if (badgeStr.isNotEmpty()) {
+            val badgeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = false, themeKey = settings.tileColor)
             val badgeTv = ContrastTextView(ctx).apply {
                 tag = "tile_badge"
                 text = badgeStr
                 LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
-                setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
-                Themes.applyCrispTextShadow(this, settings.tileColor)
+                setTextColor(Themes.getAdaptiveTextColor(badgeCols, secondary = false, accentColor = settings.accentColor))
+                Themes.applySurfaceTextShadow(this, badgeCols, strong = true)
                 gravity = Gravity.CENTER
                 background = PanelSurfaceKit.glassCircleBg(ctx, settings.accentColor, focused = false, themeKey = settings.tileColor)
             }
@@ -493,11 +494,9 @@ object AppTileDesign {
                 "focus", "focus_only" -> if (focused) View.VISIBLE else View.INVISIBLE
                 else -> View.VISIBLE
             }
-            namePill.setTextColor(
-                if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
-                else Themes.getPrimaryTextColor(settings.tileColor)
-            )
-            Themes.applyCrispTextShadow(namePill, settings.tileColor)
+            val pillCols = PanelSurfaceKit.glassCardFillColors(dominantCol, focused, settings.tileColor)
+            namePill.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = dominantCol))
+            Themes.applySurfaceTextShadow(namePill, pillCols)
             namePill.background = PanelSurfaceKit.glassPillBg(ctx, dominantCol, focused, settings.tileColor)
         }
         applyPillStyle(false)
@@ -614,8 +613,9 @@ object AppTileDesign {
         }
 
         bannerSurface?.findViewWithTag<ContrastTextView>("tile_badge")?.let { badgeTv ->
-            badgeTv.setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
-            Themes.applyCrispTextShadow(badgeTv, settings.tileColor)
+            val badgeCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, active = false, themeKey = settings.tileColor)
+            badgeTv.setTextColor(Themes.getAdaptiveTextColor(badgeCols, secondary = false, accentColor = settings.accentColor))
+            Themes.applySurfaceTextShadow(badgeTv, badgeCols, strong = true)
             badgeTv.background = PanelSurfaceKit.glassCircleBg(tile.context, settings.accentColor, focused = false, themeKey = settings.tileColor)
         }
 
@@ -628,11 +628,9 @@ object AppTileDesign {
                 "focus", "focus_only" -> if (focused) View.VISIBLE else View.INVISIBLE
                 else -> View.VISIBLE
             }
-            labelTv.setTextColor(
-                if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
-                else Themes.getPrimaryTextColor(settings.tileColor)
-            )
-            Themes.applyCrispTextShadow(labelTv, settings.tileColor)
+            val pillCols = PanelSurfaceKit.glassCardFillColors(glowCol, focused, settings.tileColor)
+            labelTv.setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = glowCol))
+            Themes.applySurfaceTextShadow(labelTv, pillCols)
             labelTv.background = PanelSurfaceKit.glassPillBg(tile.context, glowCol, focused, settings.tileColor)
         }
         bannerSurface?.invalidate()
