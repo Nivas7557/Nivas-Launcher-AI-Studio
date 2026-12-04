@@ -54,6 +54,7 @@ class GreetingCardDesign(
     private var cutoutCenterX = -1f
     private var cutoutCenterY = -1f
     private var cutoutRadius = 0f
+    private var maxCardWidthPx: Int = Int.MAX_VALUE
 
     // Initializes greeting typography, pill geometry, and default time-based text.
     init {
@@ -74,6 +75,24 @@ class GreetingCardDesign(
         addView(titleTv)
         updateGreeting(userName, customPhrase)
         setAccentColor(accentColor)
+    }
+
+    fun setMaxCardWidth(maxWidthPx: Int) {
+        if (maxCardWidthPx == maxWidthPx) return
+        maxCardWidthPx = maxWidthPx
+        requestLayout()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val cappedSpec = if (maxCardWidthPx < Int.MAX_VALUE) {
+            val mode = MeasureSpec.getMode(widthMeasureSpec)
+            val size = MeasureSpec.getSize(widthMeasureSpec)
+            val cappedSize = if (mode == MeasureSpec.UNSPECIFIED) maxCardWidthPx else minOf(size, maxCardWidthPx)
+            MeasureSpec.makeMeasureSpec(cappedSize, MeasureSpec.AT_MOST)
+        } else {
+            widthMeasureSpec
+        }
+        super.onMeasure(cappedSpec, heightMeasureSpec)
     }
 
     // Stores optional floating bubble reference associated with this greeting card.

@@ -1003,23 +1003,24 @@ class ClockWeatherCardDesign(
                 }
             }
 
+            val drawDialHalo = dialHaloStrength > 0.08f
             if (spec.showNumerals) {
                 numPaint.typeface = serifTypeface
                 numHaloPaint.typeface = serifTypeface
-                numHaloPaint.color = dialHaloCol
+                numHaloPaint.color = LayoutMetrics.withAlpha(dialHaloCol, (165 * dialHaloStrength.coerceIn(0f, 1f)).toInt().coerceIn(40, 175))
                 for (hrNum in 1..12) {
                     val ang = Math.toRadians((hrNum * 30 - 90).toDouble())
                     val isCardinal = hrNum % 3 == 0
                     val sz = r * if (isCardinal) 0.22f else 0.165f
                     numPaint.textSize = sz
                     numHaloPaint.textSize = sz
-                    numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 1.5f), sz * 0.14f) * dialHaloStrength
+                    numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 0.6f), sz * 0.085f) * dialHaloStrength
                     numPaint.color = if (isCardinal) dialPrimaryText else dialMutedText
                     val numDist = r * spec.innerRingRatio
                     val nx = (cx + cos(ang) * numDist).toFloat()
                     val ny = (cy + sin(ang) * numDist).toFloat() - ((numPaint.descent() + numPaint.ascent()) / 2f)
                     val s = hrNum.toString()
-                    canvas.drawText(s, nx, ny, numHaloPaint)
+                    if (drawDialHalo) canvas.drawText(s, nx, ny, numHaloPaint)
                     canvas.drawText(s, nx, ny, numPaint)
                 }
             }
@@ -1031,23 +1032,23 @@ class ClockWeatherCardDesign(
                 val scale = if (spec.showActivityRings) 0.66f else 1.0f
                 numPaint.typeface = sansTypeface
                 numHaloPaint.typeface = sansTypeface
-                numHaloPaint.color = dialHaloCol
+                numHaloPaint.color = LayoutMetrics.withAlpha(dialHaloCol, (165 * dialHaloStrength.coerceIn(0f, 1f)).toInt().coerceIn(40, 175))
                 val timeSz = r * 0.40f * scale
                 numPaint.textSize = timeSz
                 numHaloPaint.textSize = timeSz
-                numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 1.8f), timeSz * 0.13f) * dialHaloStrength
+                numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 0.7f), timeSz * 0.08f) * dialHaloStrength
                 numPaint.color = dialPrimaryText
                 val timeY = cy - r * 0.02f * scale
-                canvas.drawText(timeStr, cx, timeY, numHaloPaint)
+                if (drawDialHalo) canvas.drawText(timeStr, cx, timeY, numHaloPaint)
                 canvas.drawText(timeStr, cx, timeY, numPaint)
 
                 val secSz = r * 0.24f * scale
                 numPaint.textSize = secSz
                 numHaloPaint.textSize = secSz
-                numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 1.5f), secSz * 0.14f) * dialHaloStrength
+                numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 0.6f), secSz * 0.085f) * dialHaloStrength
                 numPaint.color = dialHighlightCol
                 val secY = cy + r * 0.28f * scale
-                canvas.drawText(secStr, cx, secY, numHaloPaint)
+                if (drawDialHalo) canvas.drawText(secStr, cx, secY, numHaloPaint)
                 canvas.drawText(secStr, cx, secY, numPaint)
 
                 if (!spec.showActivityRings) {

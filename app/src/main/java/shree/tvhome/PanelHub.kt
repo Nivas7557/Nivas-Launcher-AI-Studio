@@ -401,9 +401,10 @@ class PanelHub(
         headerTitleTv = ContrastTextView(context).apply {
             LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.SUBTITLE)
             typeface = Typeface.DEFAULT_BOLD
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        topRow.addView(headerTitleTv)
-        topRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+        topRow.addView(headerTitleTv, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = padH / 3 })
 
         closeX = ContrastTextView(context).apply {
             text = "✕"

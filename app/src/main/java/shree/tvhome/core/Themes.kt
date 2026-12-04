@@ -305,6 +305,9 @@ object Themes {
     const val MIN_SWATCH_ORB_DP = 40
     val PANEL_WIDTH_OPTIONS = listOf(20, 25, 30, 35)
     const val PANEL_MIN_WIDTH_DP = 165
+    val TEXT_SCALE_RANGE = 70..130
+    const val TEXT_SCALE_STEP = 5
+    const val TEXT_SCALE_DEFAULT = 100
     val GRID_COL_RANGE = 2..10
     val CONVEYOR_NEIGHBOR_SCALE_RANGE = 0.65f..0.80f
     const val CONVEYOR_NEIGHBOR_ALPHA = 0.75f
@@ -402,6 +405,8 @@ object Themes {
         val avgRgb: Int,
         val peakRgb: Int,
         val blendedRgb: Int,
+        val avgLum: Float,
+        val peakLum: Float,
         val weightedLum: Float,
         val isLight: Boolean
     )
@@ -415,13 +420,16 @@ object Themes {
         if (surfaceColors.isEmpty()) {
             val lumAvg = computeRelativeLuminance(backdropAvg)
             val lumPeak = computeRelativeLuminance(backdropPeak)
-            val wLum = lumAvg * 0.68f + lumPeak * 0.32f
+            val wLum = lumAvg * 0.76f + lumPeak * 0.24f
+            val light = lumAvg > 0.36f || (lumAvg > 0.26f && wLum > 0.40f)
             return CompositedSurface(
                 avgRgb = backdropAvg,
                 peakRgb = backdropPeak,
-                blendedRgb = blendRgb(backdropAvg, backdropPeak, 0.28f),
+                blendedRgb = blendRgb(backdropAvg, backdropPeak, 0.24f),
+                avgLum = lumAvg,
+                peakLum = lumPeak,
                 weightedLum = wLum,
-                isLight = wLum > 0.34f
+                isLight = light
             )
         }
         var rAvg = 0f
@@ -430,7 +438,8 @@ object Themes {
         var rPeak = 0f
         var gPeak = 0f
         var bPeak = 0f
-        var lumAccum = 0f
+        var avgLumAccum = 0f
+        var peakLumAccum = 0f
         for (c in surfaceColors) {
             val compAvg = compositeOverBackdrop(c, backdropAvg)
             val compPeak = compositeOverBackdrop(c, backdropPeak)
@@ -440,18 +449,24 @@ object Themes {
             rPeak += Color.red(compPeak)
             gPeak += Color.green(compPeak)
             bPeak += Color.blue(compPeak)
-            lumAccum += computeRelativeLuminance(compAvg) * 0.68f + computeRelativeLuminance(compPeak) * 0.32f
+            avgLumAccum += computeRelativeLuminance(compAvg)
+            peakLumAccum += computeRelativeLuminance(compPeak)
         }
         val n = surfaceColors.size.toFloat()
         val avgRgb = Color.rgb((rAvg / n).toInt(), (gAvg / n).toInt(), (bAvg / n).toInt())
         val peakRgb = Color.rgb((rPeak / n).toInt(), (gPeak / n).toInt(), (bPeak / n).toInt())
-        val effectiveLum = lumAccum / n
+        val avgLum = avgLumAccum / n
+        val peakLum = peakLumAccum / n
+        val effectiveLum = avgLum * 0.76f + peakLum * 0.24f
+        val light = avgLum > 0.36f || (avgLum > 0.26f && effectiveLum > 0.40f)
         return CompositedSurface(
             avgRgb = avgRgb,
             peakRgb = peakRgb,
-            blendedRgb = blendRgb(avgRgb, peakRgb, 0.28f),
+            blendedRgb = blendRgb(avgRgb, peakRgb, 0.24f),
+            avgLum = avgLum,
+            peakLum = peakLum,
             weightedLum = effectiveLum,
-            isLight = effectiveLum > 0.34f
+            isLight = light
         )
     }
 
@@ -473,7 +488,7 @@ object Themes {
         return resolveCompositedSurface(base, bgAvg, bgPeak).isLight
     }
 
-    // Evaluates deep jewel ink vs. luminous crystal ink over both average and peak composited backdrops to guarantee WCAG contrast.
+    // Evaluates deep obsidian-jewel ink vs. clean crystal-pearl ink over composited surfaces without letting small bright highlights invert dark cards.
     fun getAdaptiveTextColor(
         colors: IntArray,
         secondary: Boolean = false,
@@ -491,58 +506,60 @@ object Themes {
         Color.colorToHSV(LayoutMetrics.withAlpha(colors.firstOrNull() ?: comp.blendedRgb, 255), glassHsv)
         Color.colorToHSV(LayoutMetrics.withAlpha(accentColor, 255), accHsv)
 
-        // Mix hue harmonically between composited surface chroma and active accent.
         val surfHue = if (compHsv[1] > 0.09f) compHsv[0] else glassHsv[0]
         val baseHue = if (accHsv[1] > 0.14f) {
             val diff = ((accHsv[0] - surfHue + 540f) % 360f) - 180f
-            (surfHue + diff * (if (secondary) 0.52f else 0.34f) + 360f) % 360f
+            (surfHue + diff * (if (secondary) 0.45f else 0.28f) + 360f) % 360f
         } else {
             surfHue
         }
-        val outHue = if (secondary) (baseHue + 18f) % 360f else baseHue
+        val outHue = if (secondary) (baseHue + 14f) % 360f else baseHue
         val targetCR = if (secondary) 4.6f else 6.0f
 
-        fun worstCR(col: Int): Float = minOf(contrastRatio(col, comp.avgRgb), contrastRatio(col, comp.peakRgb))
+        // Weight dominant surface contrast 75% and worst peak highlight 25% so bright aurora streaks don't turn dark-pill text black.
+        fun effectiveCR(col: Int): Float = contrastRatio(col, comp.avgRgb) * 0.75f + contrastRatio(col, comp.peakRgb) * 0.25f
 
-        // Candidate 1: Deep rich jewel ink (sapphire/plum/forest/espresso).
+        // Candidate 1: Deep jewel ink.
         val darkHsv = floatArrayOf(
             outHue,
-            if (secondary) (0.58f + compHsv[1] * 0.24f).coerceIn(0.54f, 0.86f) else (0.52f + compHsv[1] * 0.22f).coerceIn(0.46f, 0.78f),
-            if (secondary) 0.22f else 0.12f
+            if (secondary) (0.50f + compHsv[1] * 0.20f).coerceIn(0.45f, 0.76f) else (0.44f + compHsv[1] * 0.18f).coerceIn(0.38f, 0.68f),
+            if (secondary) 0.22f else 0.13f
         )
-        val darkAlpha = if (secondary) 244 else 255
+        val darkAlpha = if (secondary) 236 else 255
         var darkCand = Color.HSVToColor(darkAlpha, darkHsv)
         var guard = 0
-        while (worstCR(darkCand) < targetCR && guard < 8) {
-            darkHsv[2] = (darkHsv[2] * 0.72f).coerceAtLeast(0.03f)
+        while (effectiveCR(darkCand) < targetCR && guard < 8) {
+            darkHsv[2] = (darkHsv[2] * 0.72f).coerceAtLeast(0.04f)
             darkCand = Color.HSVToColor(darkAlpha, darkHsv)
             guard++
         }
-        val darkCR = worstCR(darkCand)
+        val darkAvgCR = contrastRatio(darkCand, comp.avgRgb)
+        val darkCR = effectiveCR(darkCand)
 
-        // Candidate 2: Luminous crystal ink.
-        val hasChroma = compHsv[1] > 0.08f || accHsv[1] > 0.14f
+        // Candidate 2: Crisp crystal-pearl ink.
+        val hasChroma = compHsv[1] > 0.10f || accHsv[1] > 0.16f
         val brightHsv = floatArrayOf(
             outHue,
-            if (hasChroma) (if (secondary) 0.36f else 0.22f) else (if (secondary) 0.26f else 0.16f),
-            if (secondary) 0.90f else 0.98f
+            if (hasChroma) (if (secondary) 0.22f else 0.12f) else (if (secondary) 0.15f else 0.08f),
+            if (secondary) 0.92f else 0.99f
         )
-        val brightAlpha = if (secondary) 242 else 255
+        val brightAlpha = if (secondary) 224 else 255
         var brightCand = Color.HSVToColor(brightAlpha, brightHsv)
         guard = 0
-        while (worstCR(brightCand) < targetCR && guard < 8) {
-            brightHsv[1] = (brightHsv[1] * 0.72f).coerceAtLeast(0.06f)
-            brightHsv[2] = minOf(1.0f, brightHsv[2] + 0.02f)
+        while (effectiveCR(brightCand) < targetCR && guard < 8) {
+            brightHsv[1] = (brightHsv[1] * 0.68f).coerceAtLeast(0.03f)
+            brightHsv[2] = minOf(1.0f, brightHsv[2] + 0.01f)
             brightCand = Color.HSVToColor(brightAlpha, brightHsv)
             guard++
         }
-        val brightCR = worstCR(brightCand)
+        val brightAvgCR = contrastRatio(brightCand, comp.avgRgb)
+        val brightCR = effectiveCR(brightCand)
 
-        return if (comp.weightedLum > 0.34f) {
-            if (brightCR > darkCR + 1.2f) brightCand else darkCand
+        return if (comp.isLight) {
+            if (brightCR > darkCR + 1.0f && brightAvgCR > darkAvgCR) brightCand else darkCand
         } else {
-            val minAccept = if (secondary) 4.5f else 5.2f
-            if (brightCR >= minAccept || brightCR >= darkCR) brightCand else darkCand
+            val minAccept = if (secondary) 4.4f else 5.0f
+            if (brightAvgCR >= minAccept || brightCR >= darkCR || comp.avgLum < 0.26f) brightCand else darkCand
         }
     }
 
@@ -606,7 +623,7 @@ object Themes {
         backdropOverride = backdropOverride
     )
 
-    // Computes a crystal-clear chromatic highlight color distinct in both hue and luminance against any composited surface.
+    // Computes a crisp chromatic highlight color distinct in both hue and luminance against any composited surface.
     fun getAdaptiveHighlightTextColor(
         surfaceColors: IntArray,
         tintColor: Int,
@@ -622,48 +639,50 @@ object Themes {
         Color.colorToHSV(comp.blendedRgb, surfHsv)
 
         val hueDiff = kotlin.math.abs(tintHsv[0] - surfHsv[0]).let { minOf(it, 360f - it) }
-        val sameHueFamily = surfHsv[1] > 0.16f && hueDiff < 44f
+        val sameHueFamily = surfHsv[1] > 0.16f && hueDiff < 40f
         val targetHue = if (sameHueFamily) {
-            if (comp.isLight) (surfHsv[0] + 148f) % 360f else (tintHsv[0] + 48f) % 360f
+            if (comp.isLight) (surfHsv[0] + 148f) % 360f else (tintHsv[0] + 42f) % 360f
         } else {
             tintHsv[0]
         }
 
-        fun worstCR(col: Int): Float = minOf(contrastRatio(col, comp.avgRgb), contrastRatio(col, comp.peakRgb))
+        fun effectiveCR(col: Int): Float = contrastRatio(col, comp.avgRgb) * 0.75f + contrastRatio(col, comp.peakRgb) * 0.25f
 
         val darkHsv = floatArrayOf(
             targetHue,
-            tintHsv[1].coerceIn(0.64f, 0.94f),
+            tintHsv[1].coerceIn(0.60f, 0.92f),
             minOf(tintHsv[2], if (targetHue in 42f..98f) 0.30f else 0.38f).coerceAtLeast(0.16f)
         )
         var darkCand = Color.HSVToColor(255, darkHsv)
         var guard = 0
-        while (worstCR(darkCand) < 4.8f && guard < 7) {
+        while (effectiveCR(darkCand) < 4.8f && guard < 7) {
             darkHsv[2] = (darkHsv[2] * 0.72f).coerceAtLeast(0.06f)
             darkCand = Color.HSVToColor(255, darkHsv)
             guard++
         }
-        val darkCR = worstCR(darkCand)
+        val darkAvgCR = contrastRatio(darkCand, comp.avgRgb)
+        val darkCR = effectiveCR(darkCand)
 
         val brightHsv = floatArrayOf(
             targetHue,
-            if (sameHueFamily) 0.56f else tintHsv[1].coerceIn(0.42f, 0.72f),
+            if (sameHueFamily) 0.44f else tintHsv[1].coerceIn(0.32f, 0.62f),
             0.98f
         )
         var brightCand = Color.HSVToColor(255, brightHsv)
         guard = 0
-        while (worstCR(brightCand) < 5.0f && guard < 7) {
-            brightHsv[1] = (brightHsv[1] * 0.74f).coerceAtLeast(0.14f)
+        while (effectiveCR(brightCand) < 5.0f && guard < 7) {
+            brightHsv[1] = (brightHsv[1] * 0.72f).coerceAtLeast(0.10f)
             brightHsv[2] = 1.0f
             brightCand = Color.HSVToColor(255, brightHsv)
             guard++
         }
-        val brightCR = worstCR(brightCand)
+        val brightAvgCR = contrastRatio(brightCand, comp.avgRgb)
+        val brightCR = effectiveCR(brightCand)
 
         return if (comp.isLight) {
-            if (brightCR > darkCR + 1.2f) brightCand else darkCand
+            if (brightCR > darkCR + 1.0f && brightAvgCR > darkAvgCR) brightCand else darkCand
         } else {
-            if (brightCR >= 4.6f || brightCR >= darkCR) brightCand else darkCand
+            if (brightAvgCR >= 4.5f || brightCR >= darkCR || comp.avgLum < 0.26f) brightCand else darkCand
         }
     }
 
@@ -677,7 +696,7 @@ object Themes {
         backdropOverride = backdropOverride
     )
 
-    // Resolves the crisp 360-degree contrast halo color opposing the resolved text luminance (tinted obsidian vs frosted pearl-ice).
+    // Resolves a soft, translucent optical halo color opposing resolved text luminance.
     fun getContrastHaloColor(
         themeKey: String?,
         textColor: Int = 0,
@@ -691,13 +710,13 @@ object Themes {
         val bgPeak = backdropOverride?.lastOrNull() ?: activeBackdropPeakColor
         val comp = resolveCompositedSurface(base, bgAvg, bgPeak).blendedRgb
         return if (textIsBright) {
-            blendRgb(Color.rgb(2, 6, 16), comp, 0.18f, 232)
+            blendRgb(Color.rgb(3, 7, 18), comp, 0.22f, 168)
         } else {
-            blendRgb(Color.rgb(242, 248, 255), comp, 0.14f, 230)
+            blendRgb(Color.rgb(245, 250, 255), comp, 0.16f, 165)
         }
     }
 
-    // Computes adaptive halo strength multiplier (1.0f..1.56f) from worst-case WCAG contrast & backdrop highlight spread.
+    // Computes restrained halo strength (0f..1.05f): cleanly omits heavy strokes on high-contrast dark surfaces, activating softly where needed.
     fun computeDynamicHaloStrength(
         textColor: Int,
         surfaceColors: IntArray,
@@ -709,15 +728,23 @@ object Themes {
         val bgPeak = backdropOverride?.lastOrNull() ?: activeBackdropPeakColor
         val comp = resolveCompositedSurface(surfaceColors, bgAvg, bgPeak)
         val minCR = minOf(contrastRatio(textColor, comp.avgRgb), contrastRatio(textColor, comp.peakRgb))
-        val lumSpread = kotlin.math.abs(computeRelativeLuminance(comp.peakRgb) - computeRelativeLuminance(comp.avgRgb))
+        val lumSpread = kotlin.math.abs(comp.peakLum - comp.avgLum)
+
+        // When worst-case contrast is already strong and backdrop spread is mild, skip cartoon borders cleanly.
         val crBoost = when {
-            minCR < 4.8f -> 0.30f
-            minCR < 6.5f -> 0.16f
+            minCR < 3.8f -> 0.72f
+            minCR < 5.0f -> 0.44f
+            minCR < 6.4f -> 0.22f
             else -> 0f
         }
-        val spreadBoost = if (lumSpread > 0.25f) 0.12f else 0f
-        val base = if (strong) 1.24f else 1.0f
-        return (base + baseStrengthBump + crBoost + spreadBoost).coerceIn(1.0f, 1.56f)
+        val spreadBoost = when {
+            lumSpread > 0.32f -> 0.28f
+            lumSpread > 0.18f -> 0.12f
+            else -> 0f
+        }
+        val base = if (strong) 0.20f else 0f
+        val total = base + baseStrengthBump + crBoost + spreadBoost
+        return if (total < 0.08f) 0f else total.coerceIn(0.18f, 1.05f)
     }
 
     private fun applyContrastShadowForSurface(
@@ -737,25 +764,23 @@ object Themes {
             backdropOverride = safeBg,
             baseStrengthBump = baseStrengthBump
         )
-        val shadowScale = (0.85f + dynamicStrength * 0.28f).coerceIn(1.0f, 1.42f)
         val haloCol = getContrastHaloColor(null, tv.currentTextColor, safeBg, surfaceColors)
+        val shadowRadiusDp = (if (strong) 2.2f else 1.5f) + dynamicStrength * 0.7f
+        val shadowAlpha = ((if (strong) 128 else 96) + (dynamicStrength * 52f).toInt()).coerceIn(85, 185)
+        val dyDp = if (dynamicStrength > 0.35f) 0f else 0.75f
+
         if (tv is shree.tvhome.design.ContrastTextView) {
             tv.setContrastHalo(haloCol, dynamicStrength)
-            tv.setShadowLayer(
-                LayoutMetrics.dpF(tv.context, (if (strong) 3.0f else 2.0f) * shadowScale),
-                0f, 0f,
-                LayoutMetrics.withAlpha(haloCol, ((if (strong) 170 else 135) * shadowScale).toInt().coerceIn(120, 235))
-            )
-        } else {
-            tv.setShadowLayer(
-                LayoutMetrics.dpF(tv.context, (if (strong) 4.2f else 2.8f) * shadowScale),
-                0f, 0f,
-                LayoutMetrics.withAlpha(haloCol, ((if (strong) 205 else 180) * shadowScale).toInt().coerceIn(160, 245))
-            )
         }
+        tv.setShadowLayer(
+            LayoutMetrics.dpF(tv.context, shadowRadiusDp),
+            0f,
+            LayoutMetrics.dpF(tv.context, dyDp),
+            LayoutMetrics.withAlpha(haloCol, shadowAlpha)
+        )
     }
 
-    // Applies crisp 360-degree halo contour (ContrastTextView) plus dynamic symmetrical shadow for standard TextView/EditText.
+    // Applies clean optical drop shadow + adaptive contour halo only where backdrop contrast tightens.
     fun applyCrispTextShadow(
         tv: android.widget.TextView,
         themeKey: String?,
@@ -791,7 +816,7 @@ object Themes {
         applyContrastShadowForSurface(tv, surfaceColors, strong = strong, backdropOverride = backdropOverride)
     }
 
-    // Applies crisp 360-degree halo for text drawn over custom gradient swatch/image/translucent surfaces.
+    // Applies sleek contrast protection for text drawn over custom gradient swatch/image/translucent surfaces.
     fun applyImageTextShadow(
         tv: android.widget.TextView,
         surfaceColors: IntArray? = null,
@@ -813,16 +838,19 @@ object Themes {
                 surfaceColors = surfaceColors,
                 strong = false,
                 backdropOverride = effectiveBackdrop,
-                baseStrengthBump = 0.12f
+                baseStrengthBump = 0.25f
             )
         } else {
-            val haloCol = Color.argb(232, 3, 7, 18)
+            val haloCol = Color.argb(165, 3, 7, 18)
             if (tv is shree.tvhome.design.ContrastTextView) {
-                tv.setContrastHalo(haloCol, 1.12f)
-                tv.setShadowLayer(LayoutMetrics.dpF(tv.context, 2.4f), 0f, 0f, LayoutMetrics.withAlpha(haloCol, 150))
-            } else {
-                tv.setShadowLayer(LayoutMetrics.dpF(tv.context, 3.4f), 0f, 0f, LayoutMetrics.withAlpha(haloCol, 200))
+                tv.setContrastHalo(haloCol, 0.58f)
             }
+            tv.setShadowLayer(
+                LayoutMetrics.dpF(tv.context, 2.2f),
+                0f,
+                LayoutMetrics.dpF(tv.context, 0.7f),
+                LayoutMetrics.withAlpha(haloCol, 155)
+            )
         }
     }
 

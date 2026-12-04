@@ -18,8 +18,8 @@ class ContrastTextView(ctx: Context) : TextView(ctx) {
     private var haloStrength: Float = 1.0f
 
     // Sets the 360-degree contour halo color and thickness multiplier; invalidates only on change.
-    fun setContrastHalo(color: Int, strength: Float = 1.0f) {
-        val clamped = strength.coerceIn(0.65f, 1.6f)
+    fun setContrastHalo(color: Int, strength: Float = 0.4f) {
+        val clamped = strength.coerceIn(0f, 1.35f)
         if (haloColor == color && haloStrength == clamped) return
         haloColor = color
         haloStrength = clamped
@@ -28,7 +28,7 @@ class ContrastTextView(ctx: Context) : TextView(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         val tl = layout
-        if (tl != null && !text.isNullOrEmpty() && Color.alpha(haloColor) > 0) {
+        if (tl != null && !text.isNullOrEmpty() && haloStrength > 0.06f && Color.alpha(haloColor) > 0) {
             val p = paint
             val origStyle = p.style
             val origColor = p.color
@@ -64,21 +64,18 @@ class ContrastTextView(ctx: Context) : TextView(ctx) {
             p.style = Paint.Style.STROKE
             p.strokeJoin = Paint.Join.ROUND
             p.strokeCap = Paint.Cap.ROUND
-            val baseStroke = maxOf(LayoutMetrics.dpF(context, 1.85f), textSize * 0.125f) * haloStrength
+
+            val rawStroke = maxOf(LayoutMetrics.dpF(context, 0.55f), textSize * 0.068f) * haloStrength
+            val maxSafeStroke = maxOf(LayoutMetrics.dpF(context, 1.9f), textSize * 0.135f)
+            val strokeW = minOf(rawStroke, maxSafeStroke)
+            val targetAlpha = (Color.alpha(haloColor) * (0.48f + 0.40f * haloStrength.coerceIn(0f, 1.1f)))
+                .toInt().coerceIn(36, 178)
 
             canvas.save()
             canvas.translate(dx, dy)
-
-            // Outer soft feathered 360-degree contrast ring.
-            p.strokeWidth = baseStroke * 1.48f
-            p.color = LayoutMetrics.withAlpha(haloColor, ((Color.alpha(haloColor) * 0.48f).toInt()).coerceIn(60, 145))
+            p.strokeWidth = strokeW
+            p.color = LayoutMetrics.withAlpha(haloColor, targetAlpha)
             tl.draw(canvas)
-
-            // Inner crisp rim hugging every letter contour on all sides.
-            p.strokeWidth = baseStroke * 0.78f
-            p.color = LayoutMetrics.withAlpha(haloColor, ((Color.alpha(haloColor) * 0.92f).toInt()).coerceIn(160, 245))
-            tl.draw(canvas)
-
             canvas.restore()
 
             p.style = origStyle

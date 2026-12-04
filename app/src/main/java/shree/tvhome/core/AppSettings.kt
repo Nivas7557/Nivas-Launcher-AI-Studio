@@ -106,6 +106,7 @@ class AppSettings(context: Context) {
         const val PREF_SLEEP_TIMER_END_MS = "sleep_timer_end_ms"
         const val PREF_FOCUS_POSITION = "shelf_focus_position"
         const val PREF_APPS_PATH_MODE = "shelf_apps_path_mode"
+        const val PREF_TEXT_SCALE_PCT = "text_scale_pct"
     }
 
     data class VisualSnapshot(
@@ -156,6 +157,22 @@ class AppSettings(context: Context) {
     }
 
     val prefs: SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    init {
+        LayoutMetrics.updateUserTextScale(
+            prefs.getInt(PREF_TEXT_SCALE_PCT, Themes.TEXT_SCALE_DEFAULT).coerceIn(Themes.TEXT_SCALE_RANGE)
+        )
+    }
+
+    // Global typography scale percentage (70..130); updates LayoutMetrics and notifies style listeners live.
+    var textScalePct: Int
+        get() = prefs.getInt(PREF_TEXT_SCALE_PCT, Themes.TEXT_SCALE_DEFAULT).coerceIn(Themes.TEXT_SCALE_RANGE)
+        set(value) {
+            val clamped = value.coerceIn(Themes.TEXT_SCALE_RANGE)
+            prefs.edit().putInt(PREF_TEXT_SCALE_PCT, clamped).apply()
+            LayoutMetrics.updateUserTextScale(clamped)
+            notifyStyleChanged()
+        }
 
     // Active accent color; notifies style listeners automatically on change.
     var accentColor: Int

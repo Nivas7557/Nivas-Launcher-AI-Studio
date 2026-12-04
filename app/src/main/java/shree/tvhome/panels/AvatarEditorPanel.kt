@@ -156,11 +156,11 @@ object AvatarEditorPanel {
                     textPaint.textSize = sz
                     textPaint.color = initialCol
                     textHaloPaint.textSize = sz
-                    textHaloPaint.color = haloCol
-                    textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 2f), sz * 0.13f) * haloStrength
+                    textHaloPaint.color = LayoutMetrics.withAlpha(haloCol, (165 * haloStrength.coerceIn(0f, 1f)).toInt().coerceIn(40, 175))
+                    textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 0.8f), sz * 0.075f) * haloStrength
                     val initial = settings.userName.ifBlank { "A" }.trim().first().uppercaseChar().toString()
                     val ty = cy - ((textPaint.descent() + textPaint.ascent()) / 2f)
-                    canvas.drawText(initial, cx, ty, textHaloPaint)
+                    if (haloStrength > 0.08f) canvas.drawText(initial, cx, ty, textHaloPaint)
                     canvas.drawText(initial, cx, ty, textPaint)
                 }
                 canvas.restore()

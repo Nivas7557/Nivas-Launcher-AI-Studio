@@ -170,11 +170,12 @@ class TopHeaderBar(
         val greetingH = LayoutMetrics.dynamicSpace(context, ratio = 0.060f, minDp = 40, maxDp = 52, horizontal = false)
 
         greetingCard = GreetingCardDesign(context, settings.userName, settings.greetingPhrase, settings.accentColor, settings.tileColor).apply {
+            minimumHeight = greetingH
             setPadding(greetingPadStart, greetingPadV, greetingPadEnd, greetingPadV)
         }
         profileHeroGroup.addView(
             greetingCard,
-            LayoutParams(-2, greetingH, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL).apply {
                 leftMargin = avatarRadius.roundToInt()
             }
         )
@@ -252,14 +253,7 @@ class TopHeaderBar(
         addView(profileHeroGroup, LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL))
 
 
-        post {
-            val minGap = LayoutMetrics.dynamicSpace(context, ratio = 0.015f, minDp = 12, maxDp = 24, horizontal = true)
-            val availableForLeft = width - rightControls.width - minGap
-            if (availableForLeft > avatarSize + minGap * 2) {
-                greetingCard.layoutParams.width = minOf(greetingCard.measuredWidth, availableForLeft - minGap)
-                greetingCard.requestLayout()
-            }
-        }
+        post { syncGreetingCardMaxWidth() }
 
         syncLiveStatus(refreshProfile = true)
         val syncGreetingAccent = {
@@ -372,9 +366,9 @@ class TopHeaderBar(
                     wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(greenCols, secondary = false, accentColor = green))
                     Themes.applySurfaceTextShadow(wifiLabelTv, greenCols, strong = true)
                     if (::wifiBubbleTv.isInitialized) {
-                        val bubbleCols = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40))
+                        val bubbleCols = intArrayOf(Color.argb(176, 16, 78, 54), Color.argb(144, 10, 52, 38))
                         wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(bubbleCols, secondary = false, accentColor = green))
-                        Themes.applySurfaceTextShadow(wifiBubbleTv, bubbleCols, strong = true)
+                        Themes.applySurfaceTextShadow(wifiBubbleTv, bubbleCols, strong = false)
                     }
                 } else {
                     val pillAccent = if (wifiStateMode == 1) Color.rgb(92, 184, 255) else settings.accentColor
@@ -557,10 +551,10 @@ class TopHeaderBar(
                     strokeDp = if (f) 1.45f else 1.0f,
                     sheenTopAlpha = if (f) 68 else 46
                 )
-                val bubbleCols = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40))
-                wifiBubbleTv.text = " $connectedSsid"
+                val bubbleCols = intArrayOf(Color.argb(176, 16, 78, 54), Color.argb(144, 10, 52, 38))
+                wifiBubbleTv.text = connectedSsid
                 wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(bubbleCols, secondary = false, accentColor = green))
-                Themes.applySurfaceTextShadow(wifiBubbleTv, bubbleCols, strong = true)
+                Themes.applySurfaceTextShadow(wifiBubbleTv, bubbleCols, strong = false)
                 wifiBubbleTv.alpha = 1f
                 wifiBubbleTv.translationY = 0f
                 wifiBubbleTv.scaleX = 1f
@@ -571,10 +565,10 @@ class TopHeaderBar(
                     accent = green,
                     focused = false,
                     cornerRadiusDp = 12f,
-                    rimTopAlpha = 145,
-                    rimBottomAlpha = 48,
-                    strokeDp = 0.9f,
-                    sheenTopAlpha = 48
+                    rimTopAlpha = 185,
+                    rimBottomAlpha = 68,
+                    strokeDp = 1.0f,
+                    sheenTopAlpha = 52
                 )
                 wifiBubbleTv.visibility = View.VISIBLE
                 startPendulumSwing()
@@ -675,6 +669,18 @@ class TopHeaderBar(
         }, 4200L)
     }
 
+    private fun syncGreetingCardMaxWidth() {
+        val barH = LayoutMetrics.dynamicSpace(context, ratio = Themes.HEADER_BAR_HEIGHT_RATIO, minDp = Themes.HEADER_BAR_MIN_DP, maxDp = Themes.HEADER_BAR_MAX_DP, horizontal = false)
+        val avatarSize = (barH * Themes.AVATAR_SIZE_MULTIPLIER).roundToInt()
+        val rightControls = getChildAt(0) ?: return
+        val minGap = LayoutMetrics.dynamicSpace(context, ratio = 0.015f, minDp = 12, maxDp = 24, horizontal = true)
+        val availableForLeft = width - rightControls.width - minGap
+        if (width > 0 && rightControls.width > 0 && availableForLeft > avatarSize + minGap * 2) {
+            val maxCardW = (availableForLeft - minGap - (avatarSize / 2f)).roundToInt().coerceAtLeast(LayoutMetrics.dp(context, 90))
+            greetingCard.setMaxCardWidth(maxCardW)
+        }
+    }
+
     // Refreshes greetingCard with Greeting Studio style & font family while keeping original avatar cutout & air-fog.
     fun refreshGreeting() {
         val fontSpec = Themes.GREETING_FONTS.find { it.key == settings.greetingFont }
@@ -685,6 +691,7 @@ class TopHeaderBar(
             styleKey = settings.greetingStyle,
             fontFamily = fontSpec.family
         )
+        post { syncGreetingCardMaxWidth() }
     }
 
     override fun onAttachedToWindow() {

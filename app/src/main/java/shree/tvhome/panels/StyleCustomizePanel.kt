@@ -304,12 +304,14 @@ object StyleCustomizePanel {
         panel.viewTreeObserver.addOnGlobalFocusChangeListener(focusWatcher)
 
         fun addTwoColRow(leftCard: View, rightCard: View, bottomGap: Int = gapV): LinearLayout {
+            leftCard.minimumHeight = tileH
+            rightCard.minimumHeight = tileH
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 clipChildren = false
                 clipToPadding = false
-                addView(leftCard, LinearLayout.LayoutParams(0, tileH, 1f).apply { rightMargin = gapH })
-                addView(rightCard, LinearLayout.LayoutParams(0, tileH, 1f))
+                addView(leftCard, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = gapH })
+                addView(rightCard, LinearLayout.LayoutParams(0, -2, 1f))
             }
             panel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = bottomGap })
             return row
@@ -579,6 +581,21 @@ object StyleCustomizePanel {
         )
         addSubMenuSlot(appsPathSubMenu)
 
+        PanelSurfaceKit.addGlossyPillSlider(
+            ctx = ctx,
+            parent = panel,
+            settings = settings,
+            icon = "text_scale",
+            title = "Text Scaling",
+            initialPct = settings.textScalePct,
+            minPct = Themes.TEXT_SCALE_RANGE.first,
+            maxPct = Themes.TEXT_SCALE_RANGE.last,
+            stepPct = Themes.TEXT_SCALE_STEP
+        ) { pct ->
+            settings.textScalePct = pct
+            onLiveRefresh()
+        }
+
         hiddenCard = makeCompactTile(
             ctx, settings, "eye", "Hidden Apps",
             { "${settings.getHiddenApps().size} Hidden" },
@@ -588,7 +605,8 @@ object StyleCustomizePanel {
             onCloseDrawer()
             onOpenHidden()
         }
-        panel.addView(hiddenCard, LinearLayout.LayoutParams(-1, tileH).apply { bottomMargin = gapV })
+        hiddenCard.minimumHeight = tileH
+        panel.addView(hiddenCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gapV })
 
         // Priority 3: CLOCK, MOTION & PROFILE
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "CLOCK, MOTION & PROFILE")
@@ -739,7 +757,7 @@ object StyleCustomizePanel {
             gravity = Gravity.CENTER
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 2), LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 2))
+            setPadding(LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 2), LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 2))
         }
         val valPillWrap = FrameLayout(ctx).apply {
             addView(valPill, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
@@ -757,11 +775,11 @@ object StyleCustomizePanel {
         val topRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(badgeView, LinearLayout.LayoutParams(LayoutMetrics.dp(ctx, 21), LayoutMetrics.dp(ctx, 21)).apply {
-                rightMargin = LayoutMetrics.dp(ctx, 5)
+            addView(badgeView, LinearLayout.LayoutParams(LayoutMetrics.dp(ctx, 19), LayoutMetrics.dp(ctx, 19)).apply {
+                rightMargin = LayoutMetrics.dp(ctx, 4)
             })
             addView(valPillWrap, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                rightMargin = LayoutMetrics.dp(ctx, 4)
+                rightMargin = LayoutMetrics.dp(ctx, 3)
             })
             addView(arrowTv, LinearLayout.LayoutParams(-2, -2))
         }
@@ -783,8 +801,8 @@ object StyleCustomizePanel {
             titleTv.setTextColor(titleCol)
             valPill.text = getValueLabel()
             val pillFillCols = intArrayOf(
-                LayoutMetrics.withAlpha(badgeStyle.primary, if (focused) 88 else 46),
-                LayoutMetrics.withAlpha(badgeStyle.secondary, if (focused) 50 else 24)
+                LayoutMetrics.withAlpha(badgeStyle.primary, if (focused) 82 else 42),
+                LayoutMetrics.withAlpha(badgeStyle.secondary, if (focused) 46 else 22)
             )
             val pillCol = if (focused) titleCol else Themes.getAdaptiveHighlightTextColor(pillFillCols, badgeStyle.primary, backdropOverride = drawerBackdrop)
             val arrowCol = if (focused) titleCol else Themes.getAdaptiveHighlightTextColor(cardCols, badgeStyle.primary, backdropOverride = drawerBackdrop)
@@ -795,9 +813,9 @@ object StyleCustomizePanel {
                 accent = badgeStyle.primary,
                 focused = focused,
                 cornerRadiusDp = 999f,
-                strokeDp = if (focused) 1.0f else 0.7f,
-                sheenTopAlpha = if (focused) 56 else 32,
-                diagonalSheenAlpha = 12
+                strokeDp = if (focused) 0.9f else 0.65f,
+                sheenTopAlpha = if (focused) 48 else 26,
+                diagonalSheenAlpha = 8
             )
             arrowTv.setTextColor(arrowCol)
             Themes.applySurfaceTextShadow(titleTv, cardCols, backdropOverride = drawerBackdrop)

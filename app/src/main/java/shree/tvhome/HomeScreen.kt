@@ -106,9 +106,10 @@ class HomeScreen(
             setPadding(bPadH, bPadV, bPadH, bPadV)
             val syncCloseBtn = {
                 val f = hasFocus()
+                val pillCols = PanelSurfaceKit.glassCardFillColors(settings.accentColor, f, settings.tileColor)
                 background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, f, settings.tileColor)
-                setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
-                Themes.applyCrispTextShadow(this, settings.tileColor)
+                setTextColor(Themes.getAdaptiveTextColor(pillCols, secondary = false, accentColor = settings.accentColor))
+                Themes.applySurfaceTextShadow(this, pillCols)
             }
             syncCloseBtn()
             settings.addStyleListener(syncCloseBtn)

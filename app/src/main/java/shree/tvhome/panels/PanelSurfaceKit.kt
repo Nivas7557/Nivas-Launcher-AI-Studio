@@ -506,7 +506,7 @@ object PanelSurfaceKit {
         }
     }
 
-    // Adds a D-Pad controllable percentage pill slider (DPAD_LEFT / DPAD_RIGHT adjust by 5%).
+    // Adds a D-Pad controllable percentage pill slider (DPAD_LEFT / DPAD_RIGHT adjust by stepPct across minPct..maxPct).
     fun addGlossyPillSlider(
         ctx: Context,
         parent: LinearLayout,
@@ -514,9 +514,15 @@ object PanelSurfaceKit {
         icon: String,
         title: String,
         initialPct: Int,
+        minPct: Int = 0,
+        maxPct: Int = 100,
+        stepPct: Int = 5,
         onChange: (Int) -> Unit
     ) {
-        var currentPct = initialPct.coerceIn(0, 100)
+        val loPct = minOf(minPct, maxPct)
+        val hiPct = maxOf(minPct, maxPct)
+        val step = stepPct.coerceAtLeast(1)
+        var currentPct = initialPct.coerceIn(loPct, hiPct)
         val sliderView = object : View(ctx) {
             private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -539,6 +545,10 @@ object PanelSurfaceKit {
             private val glyphFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
             }
+            private val glyphTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                textAlign = Paint.Align.CENTER
+            }
             private val glyphArcRect = RectF()
             private val clipPath = Path()
             private val rect = RectF()
@@ -557,7 +567,7 @@ object PanelSurfaceKit {
             private var cachedPrimaryTextCol = 0
             private var cachedGlyphHighlightCol = 0
             private var cachedHaloCol = 0
-            private var cachedHaloStrength = 1.0f
+            private var cachedHaloStrength = 0f
             private val styleListener: () -> Unit = {
                 lastAccent = 0
                 invalidate()
@@ -581,15 +591,21 @@ object PanelSurfaceKit {
                     if (event.action == KeyEvent.ACTION_DOWN) {
                         when (keyCode) {
                             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                currentPct = (currentPct - 5).coerceIn(0, 100)
-                                onChange(currentPct)
-                                invalidate()
+                                val next = (currentPct - step).coerceIn(loPct, hiPct)
+                                if (next != currentPct) {
+                                    currentPct = next
+                                    onChange(currentPct)
+                                    invalidate()
+                                }
                                 true
                             }
                             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                currentPct = (currentPct + 5).coerceIn(0, 100)
-                                onChange(currentPct)
-                                invalidate()
+                                val next = (currentPct + step).coerceIn(loPct, hiPct)
+                                if (next != currentPct) {
+                                    currentPct = next
+                                    onChange(currentPct)
+                                    invalidate()
+                                }
                                 true
                             }
                             else -> false
@@ -601,9 +617,14 @@ object PanelSurfaceKit {
             override fun onTouchEvent(event: MotionEvent): Boolean {
                 if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_MOVE) {
                     val ratio = (event.x / width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    currentPct = (ratio * 100).toInt()
-                    onChange(currentPct)
-                    invalidate()
+                    val span = (hiPct - loPct).coerceAtLeast(1)
+                    val stepped = loPct + (((ratio * span) / step).toInt() * step)
+                    val next = stepped.coerceIn(loPct, hiPct)
+                    if (next != currentPct) {
+                        currentPct = next
+                        onChange(currentPct)
+                        invalidate()
+                    }
                     return true
                 }
                 if (event.action == MotionEvent.ACTION_UP) performClick()
@@ -624,10 +645,12 @@ object PanelSurfaceKit {
                 clipPath.reset()
                 clipPath.addRoundRect(rect, r, r, Path.Direction.CW)
 
-                val fillW = w * (currentPct / 100f)
+                val span = (hiPct - loPct).coerceAtLeast(1)
+                val progressRatio = ((currentPct - loPct).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                val fillW = w * progressRatio
                 val safeFillW = fillW.coerceAtLeast(1f)
                 val curBackdropAvg = Themes.getActiveBackdropAvgColor()
-                val pctBand = if (currentPct == 0) 0 else if (currentPct < 75) 1 else 2
+                val pctBand = if (progressRatio <= 0.02f) 0 else if (progressRatio < 0.72f) 1 else 2
                 if (lastW != w ||
                     lastH != h ||
                     lastFillW != safeFillW ||
@@ -672,7 +695,7 @@ object PanelSurfaceKit {
                     trackPaint.color = trackFillCol
 
                     val drawerBackdrop = Themes.resolvePanelBackdrop(settings.tileColor, settings.accentColor, elevated = true)
-                    val activeSurface = if (currentPct > 0) {
+                    val activeSurface = if (progressRatio > 0.02f) {
                         evalSurface[0] = trackFillCol
                         evalSurface[1] = cols.first()
                         evalSurface[2] = cols.last()
@@ -704,7 +727,7 @@ object PanelSurfaceKit {
                 canvas.save()
                 canvas.clipPath(clipPath)
                 canvas.drawRect(rect, trackPaint)
-                canvas.drawRect(0f, 0f, fillW, h, fillPaint)
+                if (fillW > 0f) canvas.drawRect(0f, 0f, fillW, h, fillPaint)
                 canvas.drawRect(0f, 0f, w, h * 0.52f, sheenPaint)
                 canvas.restore()
 
@@ -713,65 +736,102 @@ object PanelSurfaceKit {
                 rect.set(sw * 0.5f, sw * 0.5f, w - sw * 0.5f, h - sw * 0.5f)
                 canvas.drawRoundRect(rect, r, r, borderPaint)
 
-                val shadowScale = (0.85f + cachedHaloStrength * 0.28f).coerceIn(1.0f, 1.42f)
+                val shadowRadiusDp = (if (isFocusedState) 2.0f else 1.5f) + cachedHaloStrength * 0.7f
+                val shadowAlpha = ((if (isFocusedState) 125 else 96) + (cachedHaloStrength * 50f).toInt()).coerceIn(85, 180)
+                val dyDp = if (cachedHaloStrength > 0.35f) 0f else 0.75f
                 textPaint.color = cachedPrimaryTextCol
                 glyphStrokePaint.color = cachedPrimaryTextCol
                 glyphFillPaint.color = cachedGlyphHighlightCol
                 glyphStrokePaint.strokeWidth = LayoutMetrics.dpF(ctx, 1.5f)
                 textPaint.setShadowLayer(
-                    LayoutMetrics.dpF(ctx, 2.2f * shadowScale),
-                    0f, 0f,
-                    LayoutMetrics.withAlpha(cachedHaloCol, (150 * shadowScale).toInt().coerceIn(130, 235))
+                    LayoutMetrics.dpF(ctx, shadowRadiusDp),
+                    0f,
+                    LayoutMetrics.dpF(ctx, dyDp),
+                    LayoutMetrics.withAlpha(cachedHaloCol, shadowAlpha)
                 )
 
-                // Draw crisp architectural CAD vector glyph inline instead of raw emoji characters.
+                // Draw crisp vector glyph inline instead of raw emoji characters.
                 val padX = LayoutMetrics.dpF(ctx, 13f)
                 val gR = LayoutMetrics.dpF(ctx, 7.2f)
                 val gCx = padX + gR
                 val gCy = h / 2f
-                val glyphKey = resolveIconBadgeStyle(icon, settings.accentColor).glyphKey
-                if (glyphKey == "speaker") {
-                    glyphStrokePaint.strokeWidth = LayoutMetrics.dpF(ctx, 1.45f)
-                    canvas.drawRect(gCx - gR * 0.72f, gCy - gR * 0.28f, gCx - gR * 0.24f, gCy + gR * 0.28f, glyphStrokePaint)
-                    canvas.drawLine(gCx - gR * 0.24f, gCy - gR * 0.28f, gCx + gR * 0.16f, gCy - gR * 0.62f, glyphStrokePaint)
-                    canvas.drawLine(gCx + gR * 0.16f, gCy - gR * 0.62f, gCx + gR * 0.16f, gCy + gR * 0.62f, glyphStrokePaint)
-                    canvas.drawLine(gCx + gR * 0.16f, gCy + gR * 0.62f, gCx - gR * 0.24f, gCy + gR * 0.28f, glyphStrokePaint)
-                    glyphArcRect.set(gCx - gR * 0.05f, gCy - gR * 0.44f, gCx + gR * 0.62f, gCy + gR * 0.44f)
-                    canvas.drawArc(glyphArcRect, -45f, 90f, false, glyphStrokePaint)
-                    glyphArcRect.set(gCx - gR * 0.05f, gCy - gR * 0.74f, gCx + gR * 0.92f, gCy + gR * 0.74f)
-                    canvas.drawArc(glyphArcRect, -45f, 90f, false, glyphStrokePaint)
-                } else {
-                    canvas.drawCircle(gCx, gCy, gR * 0.42f, glyphStrokePaint)
-                    canvas.drawCircle(gCx, gCy, gR * 0.16f, glyphFillPaint)
-                    for (i in 0 until 8) {
-                        val ang = Math.toRadians(i * 45.0)
-                        val x1 = (gCx + kotlin.math.cos(ang) * gR * 0.66f).toFloat()
-                        val y1 = (gCy + kotlin.math.sin(ang) * gR * 0.66f).toFloat()
-                        val x2 = (gCx + kotlin.math.cos(ang) * gR * 0.94f).toFloat()
-                        val y2 = (gCy + kotlin.math.sin(ang) * gR * 0.94f).toFloat()
-                        canvas.drawLine(x1, y1, x2, y2, glyphStrokePaint)
+                val glyphKey = if (icon == "text_scale") "text_scale" else resolveIconBadgeStyle(icon, settings.accentColor).glyphKey
+                when (glyphKey) {
+                    "text_scale" -> {
+                        glyphTextPaint.textSize = LayoutMetrics.dpF(ctx, 12.5f)
+                        glyphTextPaint.color = cachedGlyphHighlightCol
+                        val gTy = gCy - ((glyphTextPaint.descent() + glyphTextPaint.ascent()) / 2f)
+                        canvas.drawText("Aa", gCx, gTy, glyphTextPaint)
+                    }
+                    "speaker" -> {
+                        glyphStrokePaint.strokeWidth = LayoutMetrics.dpF(ctx, 1.45f)
+                        canvas.drawRect(gCx - gR * 0.72f, gCy - gR * 0.28f, gCx - gR * 0.24f, gCy + gR * 0.28f, glyphStrokePaint)
+                        canvas.drawLine(gCx - gR * 0.24f, gCy - gR * 0.28f, gCx + gR * 0.16f, gCy - gR * 0.62f, glyphStrokePaint)
+                        canvas.drawLine(gCx + gR * 0.16f, gCy - gR * 0.62f, gCx + gR * 0.16f, gCy + gR * 0.62f, glyphStrokePaint)
+                        canvas.drawLine(gCx + gR * 0.16f, gCy + gR * 0.62f, gCx - gR * 0.24f, gCy + gR * 0.28f, glyphStrokePaint)
+                        glyphArcRect.set(gCx - gR * 0.05f, gCy - gR * 0.44f, gCx + gR * 0.62f, gCy + gR * 0.44f)
+                        canvas.drawArc(glyphArcRect, -45f, 90f, false, glyphStrokePaint)
+                        glyphArcRect.set(gCx - gR * 0.05f, gCy - gR * 0.74f, gCx + gR * 0.92f, gCy + gR * 0.74f)
+                        canvas.drawArc(glyphArcRect, -45f, 90f, false, glyphStrokePaint)
+                    }
+                    else -> {
+                        canvas.drawCircle(gCx, gCy, gR * 0.42f, glyphStrokePaint)
+                        canvas.drawCircle(gCx, gCy, gR * 0.16f, glyphFillPaint)
+                        for (i in 0 until 8) {
+                            val ang = Math.toRadians(i * 45.0)
+                            val x1 = (gCx + kotlin.math.cos(ang) * gR * 0.66f).toFloat()
+                            val y1 = (gCy + kotlin.math.sin(ang) * gR * 0.66f).toFloat()
+                            val x2 = (gCx + kotlin.math.cos(ang) * gR * 0.94f).toFloat()
+                            val y2 = (gCy + kotlin.math.sin(ang) * gR * 0.94f).toFloat()
+                            canvas.drawLine(x1, y1, x2, y2, glyphStrokePaint)
+                        }
                     }
                 }
 
                 val bodyPx = LayoutMetrics.fontPx(ctx, LayoutMetrics.TypeRole.BODY)
-                textPaint.textSize = bodyPx
-                textHaloPaint.textSize = bodyPx
-                textHaloPaint.color = cachedHaloCol
-                textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(ctx, 1.85f), bodyPx * 0.135f) * cachedHaloStrength
-
-                val ty = (h / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
+                val pctLabel = if (isFocusedState) "◄ $currentPct% ►" else "$currentPct%"
+                val pctX = w - LayoutMetrics.dpF(ctx, 12f)
                 val titleX = gCx + gR + LayoutMetrics.dpF(ctx, 9f)
+                val gapPx = LayoutMetrics.dpF(ctx, 8f)
+
+                textPaint.textSize = bodyPx
+                val pctW = textPaint.measureText(pctLabel)
+                val maxTitleW = (pctX - pctW - gapPx - titleX).coerceAtLeast(LayoutMetrics.dpF(ctx, 40f))
+                val titleW = textPaint.measureText(title)
+                val titleSize = if (titleW > maxTitleW) {
+                    (bodyPx * (maxTitleW / titleW)).coerceAtLeast(LayoutMetrics.dpF(ctx, 9.5f))
+                } else {
+                    bodyPx
+                }
+
+                val drawHalo = cachedHaloStrength > 0.06f
+                fun syncHaloForSize(px: Float) {
+                    textHaloPaint.textSize = px
+                    if (drawHalo) {
+                        val rawStroke = maxOf(LayoutMetrics.dpF(ctx, 0.55f), px * 0.068f) * cachedHaloStrength
+                        val maxSafeStroke = maxOf(LayoutMetrics.dpF(ctx, 1.9f), px * 0.135f)
+                        textHaloPaint.strokeWidth = minOf(rawStroke, maxSafeStroke)
+                        val targetAlpha = (Color.alpha(cachedHaloCol) * (0.48f + 0.40f * cachedHaloStrength.coerceIn(0f, 1.1f)))
+                            .toInt().coerceIn(36, 178)
+                        textHaloPaint.color = LayoutMetrics.withAlpha(cachedHaloCol, targetAlpha)
+                    }
+                }
+
+                textPaint.textSize = titleSize
+                syncHaloForSize(titleSize)
+                val titleTy = (h / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
                 textHaloPaint.textAlign = Paint.Align.LEFT
                 textPaint.textAlign = Paint.Align.LEFT
-                canvas.drawText(title, titleX, ty, textHaloPaint)
-                canvas.drawText(title, titleX, ty, textPaint)
+                if (drawHalo) canvas.drawText(title, titleX, titleTy, textHaloPaint)
+                canvas.drawText(title, titleX, titleTy, textPaint)
 
-                val pctLabel = "$currentPct%"
-                val pctX = w - LayoutMetrics.dpF(ctx, 12f)
+                textPaint.textSize = bodyPx
+                syncHaloForSize(bodyPx)
+                val pctTy = (h / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
                 textHaloPaint.textAlign = Paint.Align.RIGHT
                 textPaint.textAlign = Paint.Align.RIGHT
-                canvas.drawText(pctLabel, pctX, ty, textHaloPaint)
-                canvas.drawText(pctLabel, pctX, ty, textPaint)
+                if (drawHalo) canvas.drawText(pctLabel, pctX, pctTy, textHaloPaint)
+                canvas.drawText(pctLabel, pctX, pctTy, textPaint)
             }
         }
         parent.addView(sliderView, LinearLayout.LayoutParams(-1, dp(ctx, 46)).apply { bottomMargin = dp(ctx, 7) })

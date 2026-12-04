@@ -427,8 +427,9 @@ class MainActivity : Activity() {
             if (updated.isEmpty()) homeScreen.closeHiddenRibbon(pkg) else openHiddenRibbon()
         }
     }
-    // Updates profile, greeting, backdrop, stage width, and app shelf dynamically without recreating views.
+    // Updates profile, greeting, text scaling, backdrop, stage width, and app shelf dynamically without recreating views.
     private fun applyLiveVisuals() {
+        LayoutMetrics.refreshAllDynamicTextSizes(rootLayout)
         homeScreen.topBar.refreshProfileAvatar()
         homeScreen.topBar.refreshGreeting()
         LiveBackdrop.updateThemeAndAccent(rootLayout, settings)

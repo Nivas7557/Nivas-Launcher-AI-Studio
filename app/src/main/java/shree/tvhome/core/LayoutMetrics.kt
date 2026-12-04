@@ -60,19 +60,53 @@ object LayoutMetrics {
         return (widthDp / 960f).coerceIn(0.82f, 1.18f)
     }
 
-    // Computes dynamic pixel font size proportionally from screen height, bounded cleanly by scaled display metrics.
+    private const val TAG_TEXT_ROLE = 0x53485210
+    private const val TAG_TEXT_MULT = 0x53485211
+
+    @Volatile
+    var userTextScale: Float = 1.0f
+        private set
+
+    fun updateUserTextScale(pct: Int) {
+        userTextScale = (pct.coerceIn(Themes.TEXT_SCALE_RANGE) / 100f)
+    }
+
+    // Computes dynamic pixel font size proportionally from screen height and active user text scaling.
     fun fontPx(context: Context, role: TypeRole, scaleMultiplier: Float = 1f): Float {
         val dm = context.resources.displayMetrics
         val screenH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(360)
-        val rawPx = screenH * role.heightRatio * scaleMultiplier.coerceIn(0.65f, 1.45f)
-        val minPx = dpF(context, role.minDp * scaleMultiplier.coerceIn(0.75f, 1.35f))
-        val maxPx = dpF(context, role.maxDp * scaleMultiplier.coerceIn(0.75f, 1.45f))
+        val combinedScale = (scaleMultiplier * userTextScale).coerceIn(0.55f, 1.55f)
+        val rawPx = screenH * role.heightRatio * combinedScale
+        val minPx = dpF(context, role.minDp * combinedScale)
+        val maxPx = dpF(context, role.maxDp * combinedScale)
         return rawPx.coerceIn(minPx, maxPx)
     }
 
-    // Applies proportional screen-height-derived font sizing to any TextView or EditText cleanly.
+    // Applies proportional screen-height-derived font sizing to any TextView or EditText cleanly and tracks role metadata for live rescaling.
     fun applyDynamicTextSize(tv: TextView, role: TypeRole, scaleMultiplier: Float = 1f) {
+        tv.setTag(TAG_TEXT_ROLE, role)
+        tv.setTag(TAG_TEXT_MULT, scaleMultiplier)
         tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, fontPx(tv.context, role, scaleMultiplier))
+    }
+
+    // Walks a view tree and updates every dynamic TextView cleanly when global userTextScale changes.
+    fun refreshAllDynamicTextSizes(root: View?) {
+        if (root == null) return
+        if (root is TextView) {
+            val role = root.getTag(TAG_TEXT_ROLE) as? TypeRole
+            if (role != null) {
+                val mult = (root.getTag(TAG_TEXT_MULT) as? Float) ?: 1f
+                val targetPx = fontPx(root.context, role, mult)
+                if (kotlin.math.abs(root.textSize - targetPx) > 0.25f) {
+                    root.setTextSize(TypedValue.COMPLEX_UNIT_PX, targetPx)
+                }
+            }
+        }
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                refreshAllDynamicTextSizes(root.getChildAt(i))
+            }
+        }
     }
 
     // Computes dynamic vertical reserve required for an app nameplate pill + gap below a tile banner.
