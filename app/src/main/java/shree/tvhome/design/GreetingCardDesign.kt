@@ -17,13 +17,15 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.LinearLayout
 import android.widget.TextView
 import shree.tvhome.core.LayoutMetrics
+import shree.tvhome.core.Themes
 import java.util.Calendar
 
 class GreetingCardDesign(
     ctx: Context,
     private var userName: String,
     private var customPhrase: String,
-    private var accentColor: Int
+    private var accentColor: Int,
+    private var tileThemeKey: String = Themes.THEMES.first().key
 ) : LinearLayout(ctx) {
 
     private data class GreetingPeriodSpec(val hours: IntRange, val glyph: String, val label: String)
@@ -35,7 +37,7 @@ class GreetingCardDesign(
     )
 
     private val glyphView = VectorGlyphDesign(ctx, "sun", Color.rgb(245, 214, 148), Color.rgb(138, 206, 255))
-    private val titleTv = TextView(ctx)
+    private val titleTv = ContrastTextView(ctx)
     private var overlayBubble: TextView? = null
     private var fogAnim: ValueAnimator? = null
     private var fogProgress = 0f
@@ -63,10 +65,8 @@ class GreetingCardDesign(
 
         val glyphSz = dp(20)
         titleTv.apply {
-            textSize = 14.2f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.TITLE)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setShadowLayer(4f, 0f, 1.4f, Color.argb(165, 3, 8, 22))
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
         }
@@ -90,13 +90,30 @@ class GreetingCardDesign(
         invalidate()
     }
 
+    // Updates theme + accent visual context so greeting text and contrast halo stay synced with gloss + backdrop.
+    fun setThemeContext(themeKey: String, accent: Int) {
+        tileThemeKey = themeKey
+        setAccentColor(accent)
+    }
+
     // Updates the accent gradient tint and rebuilds the diagonal air-fog shader.
     fun setAccentColor(accent: Int) {
         accentColor = accent
+        syncTypographyColors()
         if (width > 0 && height > 0) {
             rebuildShaders(width.toFloat(), height.toFloat())
         }
         invalidate()
+    }
+
+    private fun syncTypographyColors() {
+        val cardSurface = intArrayOf(
+            LayoutMetrics.withAlpha(accentColor, 88),
+            Color.argb(52, 22, 34, 72),
+            LayoutMetrics.withAlpha(accentColor, 42)
+        )
+        titleTv.setTextColor(Themes.getAdaptiveTextColor(cardSurface, secondary = false, accentColor = accentColor))
+        Themes.applyCrispTextShadow(titleTv, tileThemeKey, strong = true)
     }
 
     // Updates greeting phrase, font family, and user name based on Greeting Studio settings (preserving air-fog & avatar cutout).
@@ -124,6 +141,7 @@ class GreetingCardDesign(
             }
             else -> if (cleanName.isNotEmpty()) "$autoGreet, $cleanName" else autoGreet
         }
+        syncTypographyColors()
     }
 
     // Subtracts the avatar circle path from the rounded pill path so the seam stays crisp.

@@ -154,6 +154,105 @@ object LiveBackdrop {
     private var activeCanvasView: WeakReference<DynamicCanvasView>? = null
     private var baseZoom = 1.08f
     private var baseOffsetY = 0
+    private var lastReportedAvg = 0
+    private var lastReportedPeak = 0
+
+    // Composites a translucent RGB/ARGB overlay color over an opaque base RGB pixel.
+    private fun compositeTelemetryColor(fgArgb: Int, bgRgb: Int): Int {
+        val a = (Color.alpha(fgArgb) / 255f).coerceIn(0f, 1f)
+        val inv = 1f - a
+        val r = (Color.red(fgArgb) * a + Color.red(bgRgb) * inv).toInt().coerceIn(0, 255)
+        val g = (Color.green(fgArgb) * a + Color.green(bgRgb) * inv).toInt().coerceIn(0, 255)
+        val b = (Color.blue(fgArgb) * a + Color.blue(bgRgb) * inv).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, b)
+    }
+
+    // Computes weighted average and bright peak backdrop RGB for a LiveBackdrop scene and accent color.
+    private fun computeSceneTelemetry(scene: SceneSpec, accent: Int): Pair<Int, Int> {
+        var rSum = 0f
+        var gSum = 0f
+        var bSum = 0f
+        val skyCount = scene.skyColors.size.coerceAtLeast(1)
+        for (c in scene.skyColors) {
+            rSum += Color.red(c)
+            gSum += Color.green(c)
+            bSum += Color.blue(c)
+        }
+        val baseAvg = Color.rgb((rSum / skyCount).toInt(), (gSum / skyCount).toInt(), (bSum / skyCount).toInt())
+        val glow1 = tintSubtleAccent(scene.primaryGlowColors, accent, 0.14f).firstOrNull() ?: Color.TRANSPARENT
+        val glow2 = tintSubtleAccent(scene.secondaryGlowColors, accent, 0.14f).firstOrNull() ?: Color.TRANSPARENT
+        val peak1 = compositeTelemetryColor(LayoutMetrics.withAlpha(glow1, (Color.alpha(glow1) * 0.55f).toInt()), baseAvg)
+        val peak2 = compositeTelemetryColor(LayoutMetrics.withAlpha(glow2, (Color.alpha(glow2) * 0.45f).toInt()), baseAvg)
+        val avgOut = blendColor(baseAvg, blendColor(peak1, peak2, 0.45f), 0.32f)
+        val peakOut = blendColor(peak1, scene.skyColors.lastOrNull() ?: baseAvg, 0.30f)
+        return avgOut to peakOut
+    }
+
+    // Fast 10x10 grid color sampler for custom gallery wallpapers with optional PhotoWeatherAura blend.
+    private fun sampleBitmapTelemetry(bmp: Bitmap?, weatherAura: Boolean, wCode: Int): Pair<Int, Int> {
+        if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
+            return Color.rgb(16, 26, 52) to Color.rgb(42, 78, 128)
+        }
+        val cols = 10
+        val rows = 10
+        var rSum = 0L
+        var gSum = 0L
+        var bSum = 0L
+        var peakCol = Color.rgb(24, 38, 72)
+        var peakLum = -1f
+        var count = 0
+        for (gy in 0 until rows) {
+            val py = ((gy + 0.5f) / rows * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+            for (gx in 0 until cols) {
+                val px = ((gx + 0.5f) / cols * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+                val pixel = bmp.getPixel(px, py)
+                val r = Color.red(pixel)
+                val g = Color.green(pixel)
+                val b = Color.blue(pixel)
+                rSum += r
+                gSum += g
+                bSum += b
+                count++
+                val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
+                if (lum > peakLum) {
+                    peakLum = lum
+                    peakCol = Color.rgb(r, g, b)
+                }
+            }
+        }
+        var avgCol = if (count > 0) {
+            Color.rgb((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt())
+        } else {
+            Color.rgb(16, 26, 52)
+        }
+        if (weatherAura) {
+            val isRain = wCode in 51..67 || wCode in 80..99
+            val auraGlow = if (isRain) Color.argb(36, 65, 165, 225) else Color.argb(32, 255, 210, 120)
+            avgCol = compositeTelemetryColor(auraGlow, avgCol)
+        }
+        return avgCol to peakCol
+    }
+
+    private fun telemetryChangedSignificantly(a1: Int, a2: Int): Boolean {
+        val dr = abs(Color.red(a1) - Color.red(a2))
+        val dg = abs(Color.green(a1) - Color.green(a2))
+        val db = abs(Color.blue(a1) - Color.blue(a2))
+        return (dr + dg + db) > 14
+    }
+
+    private fun publishBackdropTelemetry(avg: Int, peak: Int, settings: AppSettings, rootForNotify: View? = null) {
+        Themes.updateVisualTelemetry(avg, peak, settings.accentColor)
+        val changed = lastReportedAvg == 0 ||
+            telemetryChangedSignificantly(avg, lastReportedAvg) ||
+            telemetryChangedSignificantly(peak, lastReportedPeak)
+        if (changed) {
+            lastReportedAvg = avg
+            lastReportedPeak = peak
+            rootForNotify?.post {
+                if (rootForNotify.isAttachedToWindow) settings.notifyBackdropSampleChanged()
+            }
+        }
+    }
 
     // Returns true when the backdrop is currently rendering the live canvas and target mode is also live canvas.
     fun canUpdateCanvasInPlace(root: FrameLayout, settings: AppSettings): Boolean {
@@ -214,6 +313,8 @@ object LiveBackdrop {
                 if (bmp != null) {
                     activeWallpaperBitmap = bmp
                     setImageBitmap(bmp)
+                    val (avgCol, peakCol) = sampleBitmapTelemetry(bmp, settings.photoWeatherAura, settings.cachedWeatherCode)
+                    publishBackdropTelemetry(avgCol, peakCol, settings)
                 } else {
                     try { setImageURI(Uri.parse(wallpaper)) } catch (_: Exception) {}
                 }
@@ -227,6 +328,9 @@ object LiveBackdrop {
                 activePhotoAuraView = WeakReference(aura)
             }
         } else {
+            val effMode = resolveEffectiveMode(ctx, settings, Calendar.getInstance())
+            val (avgCol, peakCol) = computeSceneTelemetry(getScene(effMode), settings.accentColor)
+            publishBackdropTelemetry(avgCol, peakCol, settings)
             root.background = null
             val canvasView = DynamicCanvasView(ctx, settings)
             root.addView(canvasView, 0, FrameLayout.LayoutParams(-1, -1))
@@ -289,6 +393,8 @@ object LiveBackdrop {
                 apply(root.context, root, settings)
             }
         } else {
+            val (avgCol, peakCol) = sampleBitmapTelemetry(activeWallpaperBitmap, settings.photoWeatherAura, settings.cachedWeatherCode)
+            publishBackdropTelemetry(avgCol, peakCol, settings)
             activePhotoAuraView?.get()?.invalidate()
         }
     }
@@ -510,6 +616,8 @@ object LiveBackdrop {
                         if (newEff != activeEffectiveMode) {
                             activeEffectiveMode = newEff
                             buildShaders(width, height)
+                            val (avgCol, peakCol) = computeSceneTelemetry(getScene(activeEffectiveMode), settings.accentColor)
+                            publishBackdropTelemetry(avgCol, peakCol, settings, this@DynamicCanvasView)
                         }
                     }
                 }
@@ -563,6 +671,8 @@ object LiveBackdrop {
             val requestedMode = settings.liveWallpaperMode
             val accentColor = settings.accentColor
             val spec = getScene(activeEffectiveMode)
+            val (avgCol, peakCol) = computeSceneTelemetry(spec, accentColor)
+            Themes.updateVisualTelemetry(avgCol, peakCol, accentColor)
             val cacheKey = cacheRepo.buildBackdropKey(requestedMode, activeEffectiveMode, accentColor, null)
 
             val activeSky = spec.skyColors

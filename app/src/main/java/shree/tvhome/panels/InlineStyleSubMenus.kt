@@ -26,6 +26,7 @@ import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.MoodPresets
 import shree.tvhome.core.Themes
 import shree.tvhome.core.db.LauncherCacheRepository
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.VectorGlyphDesign
 import java.util.WeakHashMap
 
@@ -44,6 +45,9 @@ object InlineStyleSubMenus {
 
     private fun createScrollStrip(ctx: Context, fillViewport: Boolean = false): HorizontalScrollView =
         HorizontalScrollView(ctx).apply {
+            isFocusable = false
+            isFocusableInTouchMode = false
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             isFillViewport = fillViewport
@@ -83,9 +87,9 @@ object InlineStyleSubMenus {
             val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.005f, minDp = 5, maxDp = 7, horizontal = false)
             setPadding(padH, padV, padH, padV)
 
-            val hintTv = TextView(ctx).apply {
+            val hintTv = ContrastTextView(ctx).apply {
                 text = "◄  Left/Right preview • OK save • Up/Down close  ►"
-                textSize = 9.6f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isSingleLine = true
@@ -93,22 +97,16 @@ object InlineStyleSubMenus {
                 setPadding(LayoutMetrics.dp(ctx, 6), 0, LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 2))
             }
 
-            var lastTheme = ""
-            var lastAccent = 0
             val syncContainerBg = {
-                if (lastTheme != settings.tileColor || lastAccent != settings.accentColor) {
-                    lastTheme = settings.tileColor
-                    lastAccent = settings.accentColor
-                    background = PanelSurfaceKit.glassContainerBg(
-                        ctx = ctx,
-                        themeKey = settings.tileColor,
-                        accent = settings.accentColor,
-                        cornerRadiusDp = 14f,
-                        elevated = false
-                    )
-                    hintTv.setTextColor(Themes.getSecondaryTextColor(settings.tileColor))
-                    Themes.applyCrispTextShadow(hintTv, settings.tileColor)
-                }
+                background = PanelSurfaceKit.glassContainerBg(
+                    ctx = ctx,
+                    themeKey = settings.tileColor,
+                    accent = settings.accentColor,
+                    cornerRadiusDp = 14f,
+                    elevated = false
+                )
+                hintTv.setTextColor(Themes.getSecondaryTextColor(settings.tileColor))
+                Themes.applyCrispTextShadow(hintTv, settings.tileColor)
             }
             syncContainerBg()
             settings.addStyleListener(syncContainerBg)
@@ -143,7 +141,7 @@ object InlineStyleSubMenus {
             clipToPadding = false
         }
         val minChipW = LayoutMetrics.dp(ctx, Themes.MIN_TEXT_CHIP_DP + 6)
-        val buttons = ArrayList<Pair<String, TextView>>()
+        val buttons = ArrayList<Pair<String, ContrastTextView>>()
         val refreshButtons = {
             val cur = getCurrent()
             buttons.forEach { (k, tv) ->
@@ -159,9 +157,9 @@ object InlineStyleSubMenus {
         }
 
         options.forEachIndexed { idx, (key, label) ->
-            val tv = TextView(ctx).apply {
+            val tv = ContrastTextView(ctx).apply {
                 text = getDynamicLabel?.invoke(key) ?: label
-                textSize = 11.4f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isSingleLine = true
@@ -296,16 +294,16 @@ object InlineStyleSubMenus {
                 )
             }
 
-            val titleTv = TextView(ctx).apply {
+            val titleTv = ContrastTextView(ctx).apply {
                 text = title
-                textSize = 11.0f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
-            val subTv = TextView(ctx).apply {
+            val subTv = ContrastTextView(ctx).apply {
                 text = subtitle
-                textSize = 9.2f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -430,15 +428,15 @@ object InlineStyleSubMenus {
             addView(VectorGlyphDesign(ctx, "sparkle", st.primary, st.secondary), FrameLayout.LayoutParams(gSz, gSz, Gravity.CENTER))
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply { bottomMargin = LayoutMetrics.dp(ctx, 3) }
         }
-        val saveTitle = TextView(ctx).apply {
+        val saveTitle = ContrastTextView(ctx).apply {
             text = "+ Save Look"
-            textSize = 11.0f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
-        val saveSub = TextView(ctx).apply {
+        val saveSub = ContrastTextView(ctx).apply {
             text = "Save Offline"
-            textSize = 9.2f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             gravity = Gravity.CENTER
         }
         saveCard.addView(saveIcon)
@@ -502,7 +500,7 @@ object InlineStyleSubMenus {
             }
         }
         cards.add(MoodCardEntry("_save_look", "", "", "", "", saveCard, syncSaveVisual))
-        row.addView(saveCard, LinearLayout.LayoutParams(cardW, previewH + LayoutMetrics.dp(ctx, 36)))
+        row.addView(saveCard, LinearLayout.LayoutParams(cardW, previewH + LayoutMetrics.dp(ctx, 44)))
 
         cacheRepo.loadCustomPresetsAsync { savedList ->
             if (!row.isAttachedToWindow) return@loadCustomPresetsAsync
@@ -639,7 +637,7 @@ object InlineStyleSubMenus {
             clipToPadding = false
         }
         val chipMinW = LayoutMetrics.dp(ctx, Themes.MIN_TEXT_CHIP_DP + 14)
-        val buttons = ArrayList<Pair<String, TextView>>()
+        val buttons = ArrayList<Pair<String, ContrastTextView>>()
         val syncButtons: () -> Unit = {
             buttons.forEach { (key, btn) ->
                 val active = btn.hasFocus() || settings.motionStyle == key
@@ -653,10 +651,10 @@ object InlineStyleSubMenus {
         }
 
         AnimationController.STYLES.forEachIndexed { idx, spec ->
-            val btn = TextView(ctx).apply {
+            val btn = ContrastTextView(ctx).apply {
                 tag = "motion_${spec.key}"
                 text = spec.label
-                textSize = 11.4f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isSingleLine = true

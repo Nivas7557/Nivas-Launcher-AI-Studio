@@ -36,6 +36,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.GreetingCardDesign
 import shree.tvhome.design.VectorGlyphDesign
 import shree.tvhome.panels.PanelSurfaceKit
@@ -168,7 +169,7 @@ class TopHeaderBar(
         val greetingPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.01f, minDp = 5, maxDp = 10, horizontal = false)
         val greetingH = LayoutMetrics.dynamicSpace(context, ratio = 0.060f, minDp = 40, maxDp = 52, horizontal = false)
 
-        greetingCard = GreetingCardDesign(context, settings.userName, settings.greetingPhrase, settings.accentColor).apply {
+        greetingCard = GreetingCardDesign(context, settings.userName, settings.greetingPhrase, settings.accentColor, settings.tileColor).apply {
             setPadding(greetingPadStart, greetingPadV, greetingPadEnd, greetingPadV)
         }
         profileHeroGroup.addView(
@@ -178,6 +179,11 @@ class TopHeaderBar(
             }
         )
 
+        avatarInitialTv = ContrastTextView(context).apply {
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.AVATAR_INITIAL)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
         val avatarFrame = FrameLayout(context).apply {
             tag = "nav_profile"
             isFocusable = true
@@ -200,6 +206,8 @@ class TopHeaderBar(
                     strokeDp = if (focused) 2.0f else 1.25f,
                     sheenTopAlpha = if (focused) 82 else 62
                 )
+                avatarInitialTv.setTextColor(Themes.getAdaptiveTextColor(cols, secondary = false, accentColor = settings.accentColor))
+                Themes.applyCrispTextShadow(avatarInitialTv, settings.tileColor, strong = true)
             }
             syncAvatarBg(false)
             setOnFocusChangeListener { v, f ->
@@ -207,12 +215,6 @@ class TopHeaderBar(
                 syncAvatarBg(f)
             }
             setOnClickListener { callbacks.onProfileClick() }
-        }
-        avatarInitialTv = TextView(context).apply {
-            textSize = 28f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
         }
         avatarImageView = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -233,11 +235,11 @@ class TopHeaderBar(
             greetingCard.setAvatarCutout(relCenterX, relCenterY, cutoutR)
         }
 
-        nudgeOverlayBubble = TextView(context).apply {
-            textSize = 12f
+        nudgeOverlayBubble = ContrastTextView(context).apply {
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.argb(250, 255, 246, 225))
-            setShadowLayer(4f, 0f, 1.3f, Color.argb(175, 4, 8, 22))
+            setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+            Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
             setPadding(greetingPadEnd, greetingPadV / 2, greetingPadEnd, greetingPadV / 2)
             isSingleLine = true
             elevation = LayoutMetrics.dpF(context, 10f)
@@ -261,15 +263,18 @@ class TopHeaderBar(
 
         syncLiveStatus(refreshProfile = true)
         val syncGreetingAccent = {
-            greetingCard.setAccentColor(settings.accentColor)
+            greetingCard.setThemeContext(settings.tileColor, settings.accentColor)
+            nudgeOverlayBubble.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+            Themes.applyCrispTextShadow(nudgeOverlayBubble, settings.tileColor, strong = true)
             val focused = avatarFrame.hasFocus()
             val spec = Themes.getAccentSpec(settings.accentColor, settings.accentName)
+            val cols = intArrayOf(
+                LayoutMetrics.withAlpha(spec.gradientColors.first(), if (focused) 185 else 135),
+                LayoutMetrics.withAlpha(spec.gradientColors.last(), if (focused) 145 else 95)
+            )
             avatarFrame.background = PanelSurfaceKit.crystalGlassBg(
                 ctx = context,
-                fillColors = intArrayOf(
-                    LayoutMetrics.withAlpha(spec.gradientColors.first(), if (focused) 185 else 135),
-                    LayoutMetrics.withAlpha(spec.gradientColors.last(), if (focused) 145 else 95)
-                ),
+                fillColors = cols,
                 accent = settings.accentColor,
                 focused = focused,
                 isOval = true,
@@ -278,6 +283,8 @@ class TopHeaderBar(
                 strokeDp = if (focused) 2.0f else 1.25f,
                 sheenTopAlpha = if (focused) 82 else 62
             )
+            avatarInitialTv.setTextColor(Themes.getAdaptiveTextColor(cols, secondary = false, accentColor = settings.accentColor))
+            Themes.applyCrispTextShadow(avatarInitialTv, settings.tileColor, strong = true)
         }
         settings.addStyleListener(syncGreetingAccent)
         addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
@@ -287,7 +294,7 @@ class TopHeaderBar(
     }
 
     private fun buildRamPill(spec: NavActionSpec): View {
-        ramTv = makeText(spec.label.orEmpty(), 13.8f, Themes.getPrimaryTextColor(settings.tileColor), true)
+        ramTv = makeText(spec.label.orEmpty(), LayoutMetrics.TypeRole.BODY, Themes.getPrimaryTextColor(settings.tileColor), true)
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 16, horizontal = true)
         val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.022f, minDp = 14, maxDp = 19, horizontal = false)
         return LinearLayout(context).apply {
@@ -332,7 +339,7 @@ class TopHeaderBar(
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 18, horizontal = true)
         val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.024f, minDp = 14, maxDp = 19, horizontal = false)
         wifiIconView = VectorGlyphDesign(context, spec.icon, spec.tint, spec.secondaryTint)
-        wifiLabelTv = makeText(spec.label.orEmpty(), 14f, Themes.getPrimaryTextColor(settings.tileColor), true)
+        wifiLabelTv = makeText(spec.label.orEmpty(), LayoutMetrics.TypeRole.BODY, Themes.getPrimaryTextColor(settings.tileColor), true)
         wifiPill = LinearLayout(context).apply {
             tag = spec.tag
             orientation = LinearLayout.HORIZONTAL
@@ -348,13 +355,14 @@ class TopHeaderBar(
                 val f = hasFocus()
                 if (wifiStateMode == 2) {
                     val green = Color.rgb(46, 232, 138)
+                    val greenCols = if (f) {
+                        intArrayOf(Color.argb(122, 34, 152, 96), Color.argb(82, 18, 98, 64))
+                    } else {
+                        intArrayOf(Color.argb(72, 24, 118, 76), Color.argb(42, 14, 72, 48))
+                    }
                     background = PanelSurfaceKit.crystalGlassBg(
                         ctx = context,
-                        fillColors = if (f) {
-                            intArrayOf(Color.argb(122, 34, 152, 96), Color.argb(82, 18, 98, 64))
-                        } else {
-                            intArrayOf(Color.argb(72, 24, 118, 76), Color.argb(42, 14, 72, 48))
-                        },
+                        fillColors = greenCols,
                         accent = green,
                         focused = f,
                         cornerRadiusDp = 999f,
@@ -363,8 +371,13 @@ class TopHeaderBar(
                         strokeDp = if (f) 1.45f else 1.0f,
                         sheenTopAlpha = if (f) 68 else 46
                     )
-                    wifiLabelTv.setTextColor(Color.WHITE)
-                    wifiLabelTv.setShadowLayer(3.4f, 0f, 1.2f, Color.argb(150, 3, 8, 20))
+                    wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(greenCols, secondary = false, accentColor = green))
+                    Themes.applyCrispTextShadow(wifiLabelTv, settings.tileColor, strong = true)
+                    if (::wifiBubbleTv.isInitialized) {
+                        val bubbleCols = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40))
+                        wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(bubbleCols, secondary = false, accentColor = green))
+                        Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
+                    }
                 } else {
                     background = pillBg(f, settings.accentColor)
                     wifiLabelTv.setTextColor(
@@ -372,6 +385,11 @@ class TopHeaderBar(
                         else Themes.getPrimaryTextColor(settings.tileColor)
                     )
                     Themes.applyCrispTextShadow(wifiLabelTv, settings.tileColor)
+                    if (::wifiBubbleTv.isInitialized) {
+                        val mistCols = intArrayOf(Color.argb(102, 105, 165, 235), Color.argb(58, 55, 95, 165))
+                        wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(mistCols, secondary = false, accentColor = settings.accentColor))
+                        Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
+                    }
                 }
             }
             syncWifiBg()
@@ -394,11 +412,11 @@ class TopHeaderBar(
         val bubblePadV = LayoutMetrics.dynamicSpace(context, ratio = 0.004f, minDp = 2, maxDp = 5, horizontal = false)
         val bubbleMaxW = LayoutMetrics.dynamicSpace(context, ratio = 0.15f, minDp = 130, maxDp = 200, horizontal = true)
 
-        wifiBubbleTv = TextView(context).apply {
-            textSize = 11.2f
+        wifiBubbleTv = ContrastTextView(context).apply {
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setShadowLayer(3.4f, 0f, 1.2f, Color.argb(165, 3, 8, 20))
+            setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+            Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
             setPadding(bubblePadH, bubblePadV, bubblePadH, bubblePadV)
             maxWidth = bubbleMaxW
             ellipsize = TextUtils.TruncateAt.END
@@ -522,15 +540,17 @@ class TopHeaderBar(
                 val green = Color.rgb(46, 232, 138)
                 wifiIconView.setIcon("wifi", green, Color.rgb(122, 250, 215))
                 wifiLabelTv.text = "WI-FI"
-                wifiLabelTv.setTextColor(Color.WHITE)
                 val f = wifiPill.hasFocus()
+                val greenCols = if (f) {
+                    intArrayOf(Color.argb(122, 34, 152, 96), Color.argb(82, 18, 98, 64))
+                } else {
+                    intArrayOf(Color.argb(72, 24, 118, 76), Color.argb(42, 14, 72, 48))
+                }
+                wifiLabelTv.setTextColor(Themes.getAdaptiveTextColor(greenCols, secondary = false, accentColor = green))
+                Themes.applyCrispTextShadow(wifiLabelTv, settings.tileColor, strong = true)
                 wifiPill.background = PanelSurfaceKit.crystalGlassBg(
                     ctx = context,
-                    fillColors = if (f) {
-                        intArrayOf(Color.argb(122, 34, 152, 96), Color.argb(82, 18, 98, 64))
-                    } else {
-                        intArrayOf(Color.argb(72, 24, 118, 76), Color.argb(42, 14, 72, 48))
-                    },
+                    fillColors = greenCols,
                     accent = green,
                     focused = f,
                     cornerRadiusDp = 999f,
@@ -539,14 +559,17 @@ class TopHeaderBar(
                     strokeDp = if (f) 1.45f else 1.0f,
                     sheenTopAlpha = if (f) 68 else 46
                 )
+                val bubbleCols = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40))
                 wifiBubbleTv.text = " $connectedSsid"
+                wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(bubbleCols, secondary = false, accentColor = green))
+                Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
                 wifiBubbleTv.alpha = 1f
                 wifiBubbleTv.translationY = 0f
                 wifiBubbleTv.scaleX = 1f
                 wifiBubbleTv.scaleY = 1f
                 wifiBubbleTv.background = PanelSurfaceKit.crystalGlassBg(
                     ctx = context,
-                    fillColors = intArrayOf(Color.argb(118, 22, 96, 64), Color.argb(82, 12, 58, 40)),
+                    fillColors = bubbleCols,
                     accent = green,
                     focused = false,
                     cornerRadiusDp = 12f,
@@ -605,10 +628,13 @@ class TopHeaderBar(
 
     private fun triggerMistBubbleCycle() {
         wifiBubbleTv.animate().cancel()
+        val mistCols = intArrayOf(Color.argb(102, 105, 165, 235), Color.argb(58, 55, 95, 165))
         wifiBubbleTv.text = "○"
+        wifiBubbleTv.setTextColor(Themes.getAdaptiveTextColor(mistCols, secondary = false, accentColor = settings.accentColor))
+        Themes.applyCrispTextShadow(wifiBubbleTv, settings.tileColor, strong = true)
         wifiBubbleTv.background = PanelSurfaceKit.crystalGlassBg(
             ctx = context,
-            fillColors = intArrayOf(Color.argb(102, 105, 165, 235), Color.argb(58, 55, 95, 165)),
+            fillColors = mistCols,
             accent = Color.rgb(165, 215, 255),
             focused = false,
             cornerRadiusDp = 12f,
@@ -705,7 +731,7 @@ class TopHeaderBar(
         addView(VectorGlyphDesign(context, icon, iconTint, secondaryTint), LinearLayout.LayoutParams(iconSize, iconSize).apply {
             rightMargin = padH / 2
         })
-        val labelTv = makeText(label, 14f, Themes.getPrimaryTextColor(settings.tileColor), true)
+        val labelTv = makeText(label, LayoutMetrics.TypeRole.BODY, Themes.getPrimaryTextColor(settings.tileColor), true)
         addView(labelTv)
         val syncVisual = {
             val f = hasFocus()
@@ -761,9 +787,9 @@ class TopHeaderBar(
     private fun pillBg(focused: Boolean, accent: Int) =
         PanelSurfaceKit.glassPillBg(context, accent, focused, settings.tileColor)
 
-    private fun makeText(value: String, size: Float, color: Int, bold: Boolean) = TextView(context).apply {
+    private fun makeText(value: String, role: LayoutMetrics.TypeRole, color: Int, bold: Boolean) = ContrastTextView(context).apply {
         text = value
-        textSize = size
+        LayoutMetrics.applyDynamicTextSize(this, role)
         setTextColor(color)
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }

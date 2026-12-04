@@ -28,6 +28,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.VectorGlyphDesign
 
 object AvatarEditorPanel {
@@ -82,9 +83,9 @@ object AvatarEditorPanel {
                 background = PanelSurfaceKit.glassBadgeBg(ctx, style.primary, style.secondary, cornerRadiusDp = 7f)
                 addView(VectorGlyphDesign(ctx, style.glyphKey, style.primary, style.secondary), FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER))
             }, LinearLayout.LayoutParams(bSize, bSize).apply { rightMargin = gapH })
-            addView(TextView(ctx).apply {
+            addView(ContrastTextView(ctx).apply {
                 text = "Profile & Avatar Studio"
-                textSize = 16.5f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.HEADING)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(primaryCol)
                 Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
@@ -107,9 +108,15 @@ object AvatarEditorPanel {
             }
             private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.DEFAULT_BOLD
+            }
+            private val textHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+                style = Paint.Style.STROKE
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
             }
             private val drawMatrix = Matrix()
 
@@ -141,9 +148,18 @@ object AvatarEditorPanel {
                 } else {
                     fillPaint.color = settings.accentColor
                     canvas.drawCircle(cx, cy, r, fillPaint)
-                    textPaint.textSize = r * 0.65f
+                    val accentSurf = intArrayOf(settings.accentColor)
+                    val initialCol = Themes.getAdaptiveTextColor(accentSurf, secondary = false, backdropOverride = accentSurf)
+                    val haloCol = Themes.getContrastHaloColor(settings.tileColor, initialCol, accentSurf)
+                    val sz = r * 0.65f
+                    textPaint.textSize = sz
+                    textPaint.color = initialCol
+                    textHaloPaint.textSize = sz
+                    textHaloPaint.color = haloCol
+                    textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 2f), sz * 0.13f)
                     val initial = settings.userName.ifBlank { "A" }.trim().first().uppercaseChar().toString()
                     val ty = cy - ((textPaint.descent() + textPaint.ascent()) / 2f)
+                    canvas.drawText(initial, cx, ty, textHaloPaint)
                     canvas.drawText(initial, cx, ty, textPaint)
                 }
                 canvas.restore()
@@ -161,7 +177,7 @@ object AvatarEditorPanel {
 
         val nameInput = EditText(ctx).apply {
             isSingleLine = true
-            textSize = 13.5f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             hint = "Profile Name"
             setText(settings.userName)
             setTextColor(primaryCol)
@@ -263,11 +279,11 @@ object AvatarEditorPanel {
     }
 
     private fun makeGlossBtn(ctx: Context, settings: AppSettings, label: String, highlight: Boolean, onClick: () -> Unit) =
-        TextView(ctx).apply {
+        ContrastTextView(ctx).apply {
             val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
             val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
             text = label
-            textSize = 12.0f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (highlight) activeCol else normalCol)
             Themes.applyCrispTextShadow(this, settings.tileColor)

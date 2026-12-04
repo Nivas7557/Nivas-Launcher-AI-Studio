@@ -24,6 +24,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.DeviceSpecs
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.VectorGlyphDesign
 import java.util.Locale
 
@@ -48,7 +49,7 @@ object QuickControlsPanel {
 
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 12, horizontal = true)
         val gapV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 10, horizontal = false)
-        val cardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.082f, minDp = 56, maxDp = 74, horizontal = false)
+        val cardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.086f, minDp = 58, maxDp = 76, horizontal = false)
         val padH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.01f, minDp = 8, maxDp = 14, horizontal = true)
         val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 5, maxDp = 10, horizontal = false)
 
@@ -93,16 +94,16 @@ object QuickControlsPanel {
                         FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
                     )
                 }
-                val titleTv = TextView(ctx).apply {
+                val titleTv = ContrastTextView(ctx).apply {
                     text = tile.title
-                    textSize = 11.6f
+                    LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                     typeface = Typeface.DEFAULT_BOLD
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                 }
-                val subTv = TextView(ctx).apply {
+                val subTv = ContrastTextView(ctx).apply {
                     text = tile.subtitle
-                    textSize = 10.2f
+                    LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                     setPadding(0, gapV / 5, 0, 0)

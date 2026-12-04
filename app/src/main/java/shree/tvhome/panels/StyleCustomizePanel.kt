@@ -32,6 +32,7 @@ import shree.tvhome.core.LiveBackdrop
 import shree.tvhome.core.MoodPresets
 import shree.tvhome.core.Themes
 import shree.tvhome.design.AppsShelfDesign
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.VectorGlyphDesign
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
@@ -67,8 +68,8 @@ object StyleCustomizePanel {
         val bodyBudgetH = (screenH * 0.70f).roundToInt().coerceAtLeast(LayoutMetrics.dp(ctx, 300))
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.007f, minDp = 5, maxDp = 9, horizontal = true)
         val gapV = (bodyBudgetH * 0.012f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 4), LayoutMetrics.dp(ctx, 7))
-        val tileH = (bodyBudgetH * 0.118f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 46), LayoutMetrics.dp(ctx, 60))
-        val optH = (bodyBudgetH * 0.092f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 34), LayoutMetrics.dp(ctx, 42))
+        val tileH = (bodyBudgetH * 0.122f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 50), LayoutMetrics.dp(ctx, 64))
+        val optH = (bodyBudgetH * 0.096f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 36), LayoutMetrics.dp(ctx, 44))
 
         var baseline = settings.captureVisualSnapshot()
 
@@ -146,12 +147,14 @@ object StyleCustomizePanel {
 
         // Ensures the parent ScrollView smoothly reveals an opened sub-menu and focuses the saved option as soon as laid out with non-zero bounds.
         val focusSubMenuWhenReady: (LinearLayout, View, Int, () -> View?) -> Unit = { targetBox, triggerView, targetH, findSavedOption ->
+            var focusedOnce = false
             val ensureParentScrollAndFocus: () -> Boolean = {
-                if (activeExpandedMenu !== targetBox || targetBox.visibility != View.VISIBLE) {
+                if (focusedOnce || activeExpandedMenu !== targetBox || targetBox.visibility != View.VISIBLE) {
                     true
                 } else {
                     val opt = findSavedOption()
                     if (opt != null && opt.isAttachedToWindow && opt.width > 0 && opt.height > 0 && targetBox.height >= LayoutMetrics.dp(ctx, 16)) {
+                        focusedOnce = true
                         val parentScroll = panel.parent as? ScrollView
                         val rowHolder = triggerView.parent as? View ?: triggerView
                         if (parentScroll != null && parentScroll.height > 0) {
@@ -729,9 +732,9 @@ object StyleCustomizePanel {
         val badgeStyle = resolveStudioBadge(icon, settings.accentColor)
         val badgeView = makeBadgeView(ctx, badgeStyle, glyphDp = 12)
 
-        val valPill = TextView(ctx).apply {
+        val valPill = ContrastTextView(ctx).apply {
             text = getValueLabel()
-            textSize = 9.8f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             isSingleLine = true
@@ -741,10 +744,13 @@ object StyleCustomizePanel {
         val valPillWrap = FrameLayout(ctx).apply {
             addView(valPill, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
         }
-        val arrowTv = TextView(ctx).apply {
+        val arrowTv = ContrastTextView(ctx).apply {
             tag = "card_arrow"
             text = if (isExpandable) "▾" else "›"
-            textSize = if (isExpandable) 12f else 13.5f
+            LayoutMetrics.applyDynamicTextSize(
+                this,
+                if (isExpandable) LayoutMetrics.TypeRole.CAPTION else LayoutMetrics.TypeRole.BODY
+            )
             typeface = Typeface.DEFAULT_BOLD
         }
 
@@ -760,9 +766,9 @@ object StyleCustomizePanel {
             addView(arrowTv, LinearLayout.LayoutParams(-2, -2))
         }
 
-        val titleTv = TextView(ctx).apply {
+        val titleTv = ContrastTextView(ctx).apply {
             text = title
-            textSize = 11.6f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
@@ -837,17 +843,17 @@ object StyleCustomizePanel {
             )
         }
 
-        box.addView(TextView(ctx).apply {
+        box.addView(ContrastTextView(ctx).apply {
             text = "Greeting & Font Studio"
-            textSize = 16.5f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.HEADING)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
             Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
             setPadding(0, 0, 0, gap)
         })
 
-        val previewTv = TextView(ctx).apply {
-            textSize = 15f
+        val previewTv = ContrastTextView(ctx).apply {
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.SUBTITLE)
             gravity = Gravity.CENTER
             setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
             Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
@@ -858,7 +864,7 @@ object StyleCustomizePanel {
 
         val input = EditText(ctx).apply {
             isSingleLine = true
-            textSize = 13.5f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             hint = "Custom prefix (e.g. Namaste, Welcome)"
             setText(settings.greetingPhrase)
             setTextColor(primaryCol)
@@ -884,15 +890,15 @@ object StyleCustomizePanel {
         }
 
         val styleRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val styleViews = ArrayList<TextView>()
+        val styleViews = ArrayList<ContrastTextView>()
         val chipPadH = LayoutMetrics.dp(ctx, 6)
         val chipPadV = LayoutMetrics.dp(ctx, 8)
 
         val activeChipText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         Themes.GREETING_STYLES.forEachIndexed { idx, spec ->
-            val chip = TextView(ctx).apply {
+            val chip = ContrastTextView(ctx).apply {
                 text = spec.label
-                textSize = 11.5f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isFocusable = true; isClickable = true
@@ -922,11 +928,11 @@ object StyleCustomizePanel {
         box.addView(styleRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
 
         val fontRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val fontViews = ArrayList<TextView>()
+        val fontViews = ArrayList<ContrastTextView>()
         Themes.GREETING_FONTS.forEachIndexed { idx, fSpec ->
-            val chip = TextView(ctx).apply {
+            val chip = ContrastTextView(ctx).apply {
                 text = fSpec.label
-                textSize = 11.5f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.create(fSpec.family, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 isFocusable = true; isClickable = true
@@ -980,11 +986,11 @@ object StyleCustomizePanel {
         dialog.show()
     }
 
-    private fun makeDialogBtn(ctx: Context, settings: AppSettings, label: String, highlight: Boolean, onClick: () -> Unit) = TextView(ctx).apply {
+    private fun makeDialogBtn(ctx: Context, settings: AppSettings, label: String, highlight: Boolean, onClick: () -> Unit) = ContrastTextView(ctx).apply {
         val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
         text = label
-        textSize = 12.2f
+        LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(if (highlight) activeCol else normalCol)
         Themes.applyCrispTextShadow(this, settings.tileColor)

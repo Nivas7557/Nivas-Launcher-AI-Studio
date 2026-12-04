@@ -63,14 +63,16 @@ android {
         }
     }
 
+    def isCiBuild = providers.environmentVariable("CI").isPresent()
+
     buildTypes {
         debug {
             if (persistentKeystore.exists()) {
                 signingConfig signingConfigs.persistentDebug
             }
-            debuggable false
-            minifyEnabled true
-            shrinkResources true
+            debuggable !isCiBuild
+            minifyEnabled isCiBuild
+            shrinkResources isCiBuild
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         release {

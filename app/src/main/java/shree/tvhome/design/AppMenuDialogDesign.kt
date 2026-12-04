@@ -17,7 +17,6 @@ import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
 import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
@@ -72,16 +71,16 @@ object AppMenuDialogDesign {
         val iconBoxSize = LayoutMetrics.dp(ctx, 42)
         header.addView(iconImg, LinearLayout.LayoutParams(iconBoxSize, iconBoxSize).apply { rightMargin = padH / 2 })
         val titleCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        titleCol.addView(TextView(ctx).apply {
+        titleCol.addView(ContrastTextView(ctx).apply {
             text = label
-            textSize = 16.5f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.HEADING)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
             Themes.applyCrispTextShadow(this, settings.tileColor)
         })
-        titleCol.addView(TextView(ctx).apply {
+        titleCol.addView(ContrastTextView(ctx).apply {
             text = pkg
-            textSize = 11.5f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             typeface = Typeface.MONOSPACE
             setTextColor(secondaryCol)
             Themes.applyCrispTextShadow(this, settings.tileColor)
@@ -113,16 +112,16 @@ object AppMenuDialogDesign {
                         FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER)
                     )
                 }
-                val titleTv = TextView(ctx).apply {
+                val titleTv = ContrastTextView(ctx).apply {
                     text = title
-                    textSize = 13.8f
+                    LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(primaryCol)
                     Themes.applyCrispTextShadow(this, settings.tileColor)
                 }
-                val subTv = TextView(ctx).apply {
+                val subTv = ContrastTextView(ctx).apply {
                     text = sub
-                    textSize = 11.5f
+                    LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
                     setTextColor(secondaryCol)
                     Themes.applyCrispTextShadow(this, settings.tileColor)
                 }
@@ -220,9 +219,9 @@ object AppMenuDialogDesign {
         )
         val pkgInfo = try { pm.getPackageInfo(pkg, 0) } catch (_: Exception) { null }
         val verName = pkgInfo?.versionName ?: "1.0"
-        infoSheet.addView(TextView(ctx).apply {
+        infoSheet.addView(ContrastTextView(ctx).apply {
             text = "Version: $verName\nPackage: $pkg\nStorage & App Management"
-            textSize = 12.4f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             setTextColor(primaryCol)
             Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(padH / 2, padV / 2, padH / 2, padV / 2)

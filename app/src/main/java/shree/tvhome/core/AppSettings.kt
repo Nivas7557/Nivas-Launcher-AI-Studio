@@ -35,6 +35,7 @@ class AppSettings(context: Context) {
         } finally {
             batchDepth--
             if (batchDepth == 0) {
+                Themes.updateAccentTint(accentColor)
                 for (listener in styleListeners) listener()
             }
         }
@@ -44,6 +45,11 @@ class AppSettings(context: Context) {
     private fun notifyStyleChanged() {
         if (batchDepth > 0) return
         for (listener in styleListeners) listener()
+    }
+
+    // Syncs active accent/theme visual context with Themes and triggers listeners safely when backdrop telemetry changes.
+    fun notifyBackdropSampleChanged() {
+        notifyStyleChanged()
     }
 
     companion object {
@@ -156,6 +162,7 @@ class AppSettings(context: Context) {
         get() = prefs.getInt(PREF_ACCENT, Themes.ACCENTS.first().color)
         set(value) {
             prefs.edit().putInt(PREF_ACCENT, value).apply()
+            Themes.updateAccentTint(value)
             notifyStyleChanged()
         }
 
@@ -276,12 +283,18 @@ class AppSettings(context: Context) {
     // Active live wallpaper or smart scene mode.
     var liveWallpaperMode: String
         get() = prefs.getString(PREF_LIVE_WP_MODE, LiveBackdrop.MODE_SMART) ?: LiveBackdrop.MODE_SMART
-        set(value) = prefs.edit().putString(PREF_LIVE_WP_MODE, value).apply()
+        set(value) {
+            prefs.edit().putString(PREF_LIVE_WP_MODE, value).apply()
+            notifyStyleChanged()
+        }
 
     // Toggles subtle weather aura overlay on custom gallery wallpapers.
     var photoWeatherAura: Boolean
         get() = prefs.getBoolean(PREF_PHOTO_WEATHER_AURA, true)
-        set(value) = prefs.edit().putBoolean(PREF_PHOTO_WEATHER_AURA, value).apply()
+        set(value) {
+            prefs.edit().putBoolean(PREF_PHOTO_WEATHER_AURA, value).apply()
+            notifyStyleChanged()
+        }
 
     // Latest WMO weather code cached from weather updates.
     var cachedWeatherCode: Int

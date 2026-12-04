@@ -19,6 +19,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
 import shree.tvhome.design.AppsShelfDesign
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.VectorGlyphDesign
 import shree.tvhome.panels.AlertsPowerPanel
 import shree.tvhome.panels.AvatarEditorPanel
@@ -173,7 +174,7 @@ class PanelHub(
 
     init {
         settings.addStyleListener {
-            if (isOpen && (lastDrawerBgTheme != settings.tileColor || lastDrawerBgAccent != settings.accentColor)) {
+            if (isOpen) {
                 lastDrawerBgTheme = settings.tileColor
                 lastDrawerBgAccent = settings.accentColor
                 syncDrawerBackgroundAndChromeColors()
@@ -215,10 +216,16 @@ class PanelHub(
             val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
             val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
             headerTitleTv.setTextColor(primaryCol)
-            Themes.applyCrispTextShadow(headerTitleTv, settings.tileColor)
-            closeX.setTextColor(if (closeX.hasFocus()) Color.WHITE else primaryCol)
+            Themes.applyCrispTextShadow(headerTitleTv, settings.tileColor, strong = true)
+            val closeFocused = closeX.hasFocus()
+            if (closeFocused) {
+                val focusRedCols = intArrayOf(Color.argb(145, 255, 82, 98), Color.argb(105, 195, 36, 62))
+                closeX.setTextColor(Themes.getAdaptiveTextColor(focusRedCols, secondary = false, accentColor = Color.rgb(255, 96, 118)))
+            } else {
+                closeX.setTextColor(primaryCol)
+            }
             Themes.applyCrispTextShadow(closeX, settings.tileColor)
-            closeX.background = closeBtnBg(closeX.hasFocus())
+            closeX.background = closeBtnBg(closeFocused)
             dividerView.setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 42))
             backCrumb.setTextColor(if (backCrumb.hasFocus()) Themes.getActiveGlassTextColor(settings.tileColor) else primaryCol)
             Themes.applyCrispTextShadow(backCrumb, settings.tileColor)
@@ -351,8 +358,8 @@ class PanelHub(
             setPadding(padH / 2, padV / 3, padH / 2, padV / 2)
         }
 
-        backCrumb = TextView(context).apply {
-            textSize = 12.4f
+        backCrumb = ContrastTextView(context).apply {
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             isFocusable = true
             isClickable = true
@@ -361,6 +368,7 @@ class PanelHub(
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
                 setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
+                Themes.applyCrispTextShadow(this, settings.tileColor)
                 v.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, f, settings.tileColor)
             }
             setOnClickListener { open(activeBackTarget) }
@@ -375,23 +383,29 @@ class PanelHub(
         }
         topRow.addView(headerBadge, LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = padH / 2 })
 
-        headerTitleTv = TextView(context).apply {
-            textSize = 14.8f
+        headerTitleTv = ContrastTextView(context).apply {
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.SUBTITLE)
             typeface = Typeface.DEFAULT_BOLD
         }
         topRow.addView(headerTitleTv)
         topRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
 
-        closeX = TextView(context).apply {
+        closeX = ContrastTextView(context).apply {
             text = "✕"
-            textSize = 13.8f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.12f, 6f)
-                setTextColor(if (f) Color.WHITE else Themes.getPrimaryTextColor(settings.tileColor))
+                if (f) {
+                    val focusRedCols = intArrayOf(Color.argb(145, 255, 82, 98), Color.argb(105, 195, 36, 62))
+                    setTextColor(Themes.getAdaptiveTextColor(focusRedCols, secondary = false, accentColor = Color.rgb(255, 96, 118)))
+                } else {
+                    setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+                }
+                Themes.applyCrispTextShadow(this, settings.tileColor)
                 v.background = closeBtnBg(f)
             }
             setOnClickListener { close() }

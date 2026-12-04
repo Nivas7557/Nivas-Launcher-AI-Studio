@@ -115,7 +115,13 @@ object MoodPresets {
                 color = Color.argb(120, 255, 255, 255)
             }
             private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
+                textAlign = Paint.Align.CENTER
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.DEFAULT_BOLD
             }
@@ -183,9 +189,16 @@ object MoodPresets {
 
                 canvas.drawRoundRect(rect, cornerR, cornerR, rimPaint)
                 if (overlayTitle.isNotEmpty()) {
-                    labelPaint.textSize = LayoutMetrics.dpF(context, 10.5f)
-                    labelPaint.setShadowLayer(LayoutMetrics.dpF(context, 2f), 0f, LayoutMetrics.dpF(context, 0.8f), Color.argb(175, 0, 0, 0))
+                    val fontPx = LayoutMetrics.fontPx(context, LayoutMetrics.TypeRole.MICRO)
+                    val textCol = Themes.getAdaptiveTextColor(scene.skyColors, secondary = false, accentColor = accentColor, backdropOverride = scene.skyColors)
+                    val haloCol = Themes.getContrastHaloColor(null, textCol, scene.skyColors)
+                    labelPaint.textSize = fontPx
+                    labelPaint.color = textCol
+                    haloPaint.textSize = fontPx
+                    haloPaint.color = haloCol
+                    haloPaint.strokeWidth = LayoutMetrics.dpF(context, 2.6f)
                     val ty = (h * 0.42f) - ((labelPaint.descent() + labelPaint.ascent()) / 2f)
+                    canvas.drawText(overlayTitle, w / 2f, ty, haloPaint)
                     canvas.drawText(overlayTitle, w / 2f, ty, labelPaint)
                 }
             }

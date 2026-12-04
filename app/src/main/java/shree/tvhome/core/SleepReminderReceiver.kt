@@ -18,8 +18,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import android.widget.TextView
 import android.widget.Toast
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.panels.PanelSurfaceKit
 import java.util.Calendar
 
@@ -147,20 +147,21 @@ class SleepReminderReceiver : BroadcastReceiver() {
 
         val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
 
-        val bubble = TextView(ctx).apply {
+        val bubble = ContrastTextView(ctx).apply {
             text = message
-            textSize = 15f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(Themes.getAdaptiveTextColor(colors, secondary = false))
             setPadding(LayoutMetrics.dp(ctx, 20), LayoutMetrics.dp(ctx, 12), LayoutMetrics.dp(ctx, 22), LayoutMetrics.dp(ctx, 12))
             background = PanelSurfaceKit.crystalGlassBg(
                 ctx = ctx,
                 fillColors = colors,
-                accent = colors.firstOrNull() ?: Color.WHITE,
+                accent = colors.firstOrNull() ?: Color.argb(220, 210, 225, 255),
                 focused = true,
                 cornerRadiusDp = 22f,
                 strokeDp = 1.15f
             )
+            Themes.applyImageTextShadow(this, colors)
             alpha = 0f
         }
 

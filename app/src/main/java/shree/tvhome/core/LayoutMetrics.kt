@@ -10,14 +10,30 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.widget.TextView
 import kotlin.math.roundToInt
 
 object LayoutMetrics {
     val FLUID_SPRING = OvershootInterpolator(1.45f)
     val SILKY_EASE = DecelerateInterpolator(1.8f)
+
+    // Proportional screen-height typographic scale tuned for crystal-clear 10-15 ft Android TV readability.
+    enum class TypeRole(val heightRatio: Float, val minDp: Float, val maxDp: Float) {
+        MICRO(0.0225f, 10.6f, 15.5f),
+        CAPTION(0.0250f, 11.8f, 17.5f),
+        BODY(0.0278f, 13.0f, 19.5f),
+        SUBTITLE(0.0300f, 14.0f, 21.0f),
+        TITLE(0.0335f, 15.4f, 23.5f),
+        HEADING(0.0375f, 17.0f, 26.5f),
+        WEATHER_TEMP(0.0445f, 20.5f, 34.0f),
+        WEATHER_ICON(0.0470f, 21.5f, 36.0f),
+        CLOCK_TIME(0.0585f, 25.5f, 46.0f),
+        AVATAR_INITIAL(0.0550f, 24.0f, 44.0f)
+    }
 
     // Queries launchable activities for a category while excluding the launcher package itself.
     fun addApps(
@@ -42,6 +58,26 @@ object LayoutMetrics {
         val maxSidePx = maxOf(dm.widthPixels, dm.heightPixels)
         val widthDp = maxSidePx / dm.density.coerceAtLeast(0.5f)
         return (widthDp / 960f).coerceIn(0.82f, 1.18f)
+    }
+
+    // Computes dynamic pixel font size proportionally from screen height, bounded cleanly by scaled display metrics.
+    fun fontPx(context: Context, role: TypeRole, scaleMultiplier: Float = 1f): Float {
+        val dm = context.resources.displayMetrics
+        val screenH = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(360)
+        val rawPx = screenH * role.heightRatio * scaleMultiplier.coerceIn(0.65f, 1.45f)
+        val minPx = dpF(context, role.minDp * scaleMultiplier.coerceIn(0.75f, 1.35f))
+        val maxPx = dpF(context, role.maxDp * scaleMultiplier.coerceIn(0.75f, 1.45f))
+        return rawPx.coerceIn(minPx, maxPx)
+    }
+
+    // Applies proportional screen-height-derived font sizing to any TextView or EditText cleanly.
+    fun applyDynamicTextSize(tv: TextView, role: TypeRole, scaleMultiplier: Float = 1f) {
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, fontPx(tv.context, role, scaleMultiplier))
+    }
+
+    // Computes dynamic vertical reserve required for an app nameplate pill + gap below a tile banner.
+    fun nameplateReservePx(context: Context): Int {
+        return (fontPx(context, TypeRole.CAPTION) * 1.45f + dpF(context, 12f)).roundToInt()
     }
 
     // Computes a screen-proportional spacing value (horizontal or vertical) bounded dynamically.

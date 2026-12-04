@@ -66,6 +66,17 @@ class MainActivity : Activity() {
             sleepHandler.postDelayed(sleepTriggerRunnable, mins * 60_000L)
         }
     }
+    // Refreshes visible tile nameplates and crystal rims when backdrop telemetry, theme, or accent updates.
+    private val tileTelemetrySyncListener: () -> Unit = {
+        if (::homeScreen.isInitialized) {
+            AppsShelfDesign.refreshVisibleTileStyles(
+                settings = settings,
+                favRow = homeScreen.favRow,
+                appGrid = homeScreen.appGrid,
+                hiddenRow = homeScreen.hiddenRow
+            )
+        }
+    }
     // Refreshes the app catalog whenever apps are installed, updated, or removed on the TV.
     private val pkgReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -118,6 +129,7 @@ class MainActivity : Activity() {
         settings = AppSettings(this)
         LauncherCacheRepository.getInstance(applicationContext).warmUpAsync(settings)
         settings.addStyleListener(sleepTimerListener)
+        settings.addStyleListener(tileTelemetrySyncListener)
         sleepTimerListener()
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
@@ -153,7 +165,10 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         sleepHandler.removeCallbacksAndMessages(null)
-        if (::settings.isInitialized) settings.removeStyleListener(sleepTimerListener)
+        if (::settings.isInitialized) {
+            settings.removeStyleListener(sleepTimerListener)
+            settings.removeStyleListener(tileTelemetrySyncListener)
+        }
         try { unregisterReceiver(pkgReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(ambientReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(remoteSimReceiver) } catch (_: Exception) {}
@@ -313,6 +328,7 @@ class MainActivity : Activity() {
     // Assembles the root backdrop, home screen, clock/weather stage, drawer, and PanelHub controller.
     private fun buildLayout() {
         rootLayout = FrameLayout(this)
+        Themes.updateAccentTint(settings.accentColor)
         LiveBackdrop.apply(this, rootLayout, settings)
         val navCallbacks = object : TopHeaderBar.NavCallbacks {
             override fun onProfileClick() = panelHub.showProfileEditDialog()
@@ -441,12 +457,14 @@ class MainActivity : Activity() {
     private fun applyWallpaperOnly() {
         if (LiveBackdrop.canUpdateCanvasInPlace(rootLayout, settings)) {
             LiveBackdrop.updateThemeAndAccent(rootLayout, settings)
+            settings.notifyBackdropSampleChanged()
             return
         }
         while (rootLayout.childCount > 0 && rootLayout.getChildAt(0) !== homeScreen) {
             rootLayout.removeViewAt(0)
         }
         LiveBackdrop.apply(this, rootLayout, settings)
+        settings.notifyBackdropSampleChanged()
     }
     // Populates favorites and all-apps grids and handles favorite/hide actions cleanly.
     private fun syncAppShelf(allowFocusRestore: Boolean, restorePkg: String? = null) {

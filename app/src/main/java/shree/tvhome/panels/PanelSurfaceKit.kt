@@ -30,6 +30,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.VectorGlyphDesign
 import java.util.Locale
 
@@ -382,9 +383,9 @@ object PanelSurfaceKit {
             gravity = Gravity.CENTER_VERTICAL
         }
         val dot = View(ctx)
-        val tv = TextView(ctx).apply {
+        val tv = ContrastTextView(ctx).apply {
             text = label.uppercase(Locale.ROOT)
-            textSize = 11.2f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.08f
         }
@@ -430,7 +431,7 @@ object PanelSurfaceKit {
             clipToPadding = false
         }
 
-        val buttons = ArrayList<Pair<String, TextView>>()
+        val buttons = ArrayList<Pair<String, ContrastTextView>>()
         val refreshChips = {
             row.background = glassContainerBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 14f, elevated = false)
             val current = getSelected()
@@ -449,9 +450,9 @@ object PanelSurfaceKit {
         }
 
         options.forEachIndexed { idx, (key, label) ->
-            val tv = TextView(ctx).apply {
+            val tv = ContrastTextView(ctx).apply {
                 text = label
-                textSize = 11.2f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isSingleLine = true
@@ -468,7 +469,7 @@ object PanelSurfaceKit {
                 }
             }
             buttons.add(key to tv)
-            row.addView(tv, LinearLayout.LayoutParams(0, dp(ctx, 34), 1f).apply {
+            row.addView(tv, LinearLayout.LayoutParams(0, dp(ctx, 36), 1f).apply {
                 if (idx < options.lastIndex) rightMargin = dp(ctx, 3)
             })
         }
@@ -503,6 +504,12 @@ object PanelSurfaceKit {
             private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
             private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = Typeface.DEFAULT_BOLD
+            }
+            private val textHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                style = Paint.Style.STROKE
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
             }
             private val glyphStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -632,18 +639,13 @@ object PanelSurfaceKit {
                 rect.set(sw * 0.5f, sw * 0.5f, w - sw * 0.5f, h - sw * 0.5f)
                 canvas.drawRoundRect(rect, r, r, borderPaint)
 
-                val baseColors = Themes.getTheme(settings.tileColor).normalColors
-                val isLight = Themes.isLightSurface(baseColors)
                 val primaryTextCol = Themes.getPrimaryTextColor(settings.tileColor)
+                val haloCol = Themes.getContrastHaloColor(settings.tileColor, primaryTextCol)
                 textPaint.color = primaryTextCol
                 glyphStrokePaint.color = primaryTextCol
                 glyphFillPaint.color = Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor)
                 glyphStrokePaint.strokeWidth = LayoutMetrics.dpF(ctx, 1.5f)
-                if (isLight) {
-                    textPaint.clearShadowLayer()
-                } else {
-                    textPaint.setShadowLayer(LayoutMetrics.dpF(ctx, 2.2f), 0f, LayoutMetrics.dpF(ctx, 0.9f), Color.argb(160, 4, 8, 20))
-                }
+                textPaint.setShadowLayer(LayoutMetrics.dpF(ctx, 2.2f), 0f, 0f, LayoutMetrics.withAlpha(haloCol, 150))
 
                 // Draw crisp architectural CAD vector glyph inline instead of raw emoji characters.
                 val padX = LayoutMetrics.dpF(ctx, 13f)
@@ -674,16 +676,28 @@ object PanelSurfaceKit {
                     }
                 }
 
-                textPaint.textSize = LayoutMetrics.dpF(ctx, 12.2f)
-                textPaint.textAlign = Paint.Align.LEFT
-                val ty = (h / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
-                canvas.drawText(title, gCx + gR + LayoutMetrics.dpF(ctx, 9f), ty, textPaint)
+                val bodyPx = LayoutMetrics.fontPx(ctx, LayoutMetrics.TypeRole.BODY)
+                textPaint.textSize = bodyPx
+                textHaloPaint.textSize = bodyPx
+                textHaloPaint.color = haloCol
+                textHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(ctx, 1.85f), bodyPx * 0.135f)
 
+                val ty = (h / 2f) - ((textPaint.descent() + textPaint.ascent()) / 2f)
+                val titleX = gCx + gR + LayoutMetrics.dpF(ctx, 9f)
+                textHaloPaint.textAlign = Paint.Align.LEFT
+                textPaint.textAlign = Paint.Align.LEFT
+                canvas.drawText(title, titleX, ty, textHaloPaint)
+                canvas.drawText(title, titleX, ty, textPaint)
+
+                val pctLabel = "$currentPct%"
+                val pctX = w - LayoutMetrics.dpF(ctx, 12f)
+                textHaloPaint.textAlign = Paint.Align.RIGHT
                 textPaint.textAlign = Paint.Align.RIGHT
-                canvas.drawText("$currentPct%", w - LayoutMetrics.dpF(ctx, 12f), ty, textPaint)
+                canvas.drawText(pctLabel, pctX, ty, textHaloPaint)
+                canvas.drawText(pctLabel, pctX, ty, textPaint)
             }
         }
-        parent.addView(sliderView, LinearLayout.LayoutParams(-1, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 7) })
+        parent.addView(sliderView, LinearLayout.LayoutParams(-1, dp(ctx, 46)).apply { bottomMargin = dp(ctx, 7) })
     }
 
     fun createThemeOrbView(ctx: Context, colors: IntArray, selected: Boolean): View = object : View(ctx) {
@@ -778,22 +792,22 @@ object PanelSurfaceKit {
             background = glassBadgeBg(ctx, resolved.primary, resolved.secondary, cornerRadiusDp = 7f)
             addView(glyphView, FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER))
         }
-        val titleTv = TextView(ctx).apply {
+        val titleTv = ContrastTextView(ctx).apply {
             text = title
-            textSize = 12.2f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             typeface = Typeface.DEFAULT_BOLD
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
         }
-        val subTv = TextView(ctx).apply {
+        val subTv = ContrastTextView(ctx).apply {
             text = sub
-            textSize = 10.2f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
         }
-        val trailTv = TextView(ctx).apply {
+        val trailTv = ContrastTextView(ctx).apply {
             text = trailingText
-            textSize = 15f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.SUBTITLE)
             typeface = Typeface.DEFAULT_BOLD
         }
 

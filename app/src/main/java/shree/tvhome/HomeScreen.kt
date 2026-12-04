@@ -26,6 +26,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
 import shree.tvhome.design.AppsShelfDesign
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.FocusAppGlowDesign
 import shree.tvhome.panels.PanelSurfaceKit
 import kotlin.math.sin
@@ -94,23 +95,30 @@ class HomeScreen(
         }
         val hiddenHeader = AppsShelfDesign.createHeader(context, "HIDDEN APPS", isFavoritesRow = false, settings = settings)
         hiddenCount = hiddenHeader.findViewWithTag("count_tv")
-        val closeHiddenBtn = TextView(context).apply {
+        val closeHiddenBtn = ContrastTextView(context).apply {
             text = "Done ✕"
-            textSize = 11.6f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
-            Themes.applyCrispTextShadow(this, settings.tileColor)
             isFocusable = true
             isClickable = true
             val bPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.010f, minDp = 10, maxDp = 16, horizontal = true)
             val bPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.005f, minDp = 4, maxDp = 8, horizontal = false)
             setPadding(bPadH, bPadV, bPadH, bPadV)
-            background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, false, settings.tileColor)
-            setOnFocusChangeListener { v, f ->
-                AnimationController.animateFocus(v, f, settings.motionStyle, 1.06f, 4f)
-                v.background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, f, settings.tileColor)
+            val syncCloseBtn = {
+                val f = hasFocus()
+                background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, f, settings.tileColor)
                 setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
                 Themes.applyCrispTextShadow(this, settings.tileColor)
+            }
+            syncCloseBtn()
+            settings.addStyleListener(syncCloseBtn)
+            addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncCloseBtn) }
+            })
+            setOnFocusChangeListener { v, f ->
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.06f, 4f)
+                syncCloseBtn()
             }
             setOnClickListener { closeHiddenRibbon() }
         }

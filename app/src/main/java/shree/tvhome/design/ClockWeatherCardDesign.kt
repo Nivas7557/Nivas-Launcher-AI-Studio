@@ -53,13 +53,13 @@ class ClockWeatherCardDesign(
     private val settings: AppSettings
 ) : LinearLayout(ctx) {
     private val clockFaceView = DynamicClockFaceView(ctx)
-    private val digitalTimeTv = TextView(ctx)
-    private val amPmTv = TextView(ctx)
-    private val datePillTv = TextView(ctx)
+    private val digitalTimeTv = ContrastTextView(ctx)
+    private val amPmTv = ContrastTextView(ctx)
+    private val datePillTv = ContrastTextView(ctx)
     private val weatherIconTv = TextView(ctx)
-    private val tempTv = TextView(ctx)
-    private val condTv = TextView(ctx)
-    private val cityTv = TextView(ctx)
+    private val tempTv = ContrastTextView(ctx)
+    private val condTv = ContrastTextView(ctx)
+    private val cityTv = ContrastTextView(ctx)
     private val pinGlyph = VectorGlyphDesign(ctx, "pin", Color.rgb(255, 108, 142), Color.rgb(255, 192, 82))
     private val cityChip = LinearLayout(ctx)
     private val weatherCapsule = LinearLayout(ctx)
@@ -97,13 +97,13 @@ class ClockWeatherCardDesign(
             gravity = Gravity.CENTER
         }
         digitalTimeTv.apply {
-            textSize = 30f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CLOCK_TIME)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             letterSpacing = -0.02f
             isSingleLine = true
         }
         amPmTv.apply {
-            textSize = 11.0f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.06f
             gravity = Gravity.CENTER
@@ -114,7 +114,7 @@ class ClockWeatherCardDesign(
         addView(timeRow)
 
         datePillTv.apply {
-            textSize = 11.6f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.07f
             gravity = Gravity.CENTER
@@ -143,18 +143,18 @@ class ClockWeatherCardDesign(
         }
         weatherIconTv.apply {
             text = cachedVisual.first
-            textSize = 24f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.WEATHER_ICON)
             setPadding(0, 0, LayoutMetrics.dp(ctx, 8), 0)
         }
         tempTv.apply {
             text = settings.prefs.getString(AppSettings.PREF_CACHED_TEMP, null) ?: "--°"
-            textSize = 22.5f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.WEATHER_TEMP)
             typeface = Typeface.DEFAULT_BOLD
             isSingleLine = true
         }
         condTv.apply {
             text = settings.prefs.getString(AppSettings.PREF_CACHED_COND, cachedVisual.second) ?: cachedVisual.second
-            textSize = 11.2f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.END
             isSingleLine = true
@@ -175,7 +175,7 @@ class ClockWeatherCardDesign(
             addView(pinGlyph, LayoutParams(pinSz, pinSz).apply { rightMargin = LayoutMetrics.dp(ctx, 5) })
             cityTv.apply {
                 text = "$savedCity • $modeTag ▾"
-                textSize = 10.8f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
                 typeface = Typeface.DEFAULT_BOLD
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
@@ -231,9 +231,9 @@ class ClockWeatherCardDesign(
             VectorGlyphDesign(context, "pin", Color.rgb(255, 104, 138), Color.rgb(255, 186, 84)),
             LayoutParams(LayoutMetrics.dp(context, 18), LayoutMetrics.dp(context, 18)).apply { rightMargin = gapH }
         )
-        titleRow.addView(TextView(context).apply {
+        titleRow.addView(ContrastTextView(context).apply {
             text = "Weather Location"
-            textSize = 16f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.HEADING)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
             Themes.applyCrispTextShadow(this, settings.tileColor)
@@ -245,9 +245,9 @@ class ClockWeatherCardDesign(
         val modeRow = LinearLayout(context).apply { orientation = HORIZONTAL }
         Themes.LOCATION_MODES.forEachIndexed { idx, modeSpec ->
             val isSelected = settings.locationMode == modeSpec.key
-            val modeBtn = TextView(context).apply {
+            val modeBtn = ContrastTextView(context).apply {
                 text = if (isSelected) "✓  ${modeSpec.label}" else modeSpec.label
-                textSize = 12f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (isSelected) accentTextCol else primaryCol)
                 Themes.applyCrispTextShadow(this, settings.tileColor)
@@ -309,8 +309,8 @@ class ClockWeatherCardDesign(
             dialog.dismiss()
             triggerWeatherRefresh(true)
         }
-        val headingTv = TextView(context).apply {
-            textSize = 11.2f
+        val headingTv = ContrastTextView(context).apply {
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor))
             Themes.applyCrispTextShadow(this, settings.tileColor)
@@ -320,8 +320,8 @@ class ClockWeatherCardDesign(
 
         data class CitySlot(
             val btn: LinearLayout,
-            val nameTv: TextView,
-            val subTv: TextView,
+            val nameTv: ContrastTextView,
+            val subTv: ContrastTextView,
             var boundCity: Themes.CitySpec? = null
         )
         val slotPairs = ArrayList<Pair<LinearLayout, List<CitySlot>>>()
@@ -335,14 +335,14 @@ class ClockWeatherCardDesign(
                     clipToPadding = false
                 }
                 val pairSlots = (0..1).map { colIdx ->
-                    val nameTv = TextView(context).apply {
-                        textSize = 12.2f
+                    val nameTv = ContrastTextView(context).apply {
+                        LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(primaryCol)
                         Themes.applyCrispTextShadow(this, settings.tileColor)
                     }
-                    val subTv = TextView(context).apply {
-                        textSize = 10.4f
+                    val subTv = ContrastTextView(context).apply {
+                        LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
                         setTextColor(secondaryCol)
                         Themes.applyCrispTextShadow(this, settings.tileColor)
                     }
@@ -412,21 +412,22 @@ class ClockWeatherCardDesign(
         val inputW = LayoutMetrics.dynamicSpace(context, ratio = 0.34f, minDp = 240, maxDp = 420, horizontal = true)
         val input = EditText(context).apply {
             isSingleLine = true
-            textSize = 13.5f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
             isFocusable = true
             isFocusableInTouchMode = true
             hint = "Search city..."
             setText(if (settings.locationMode == "manual") settings.weatherCity else "")
             setTextColor(primaryCol)
             setHintTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(gapH, gapV, gapH, gapV)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             background = PanelSurfaceKit.glassInputBg(context, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
         }
         box.addView(input, LayoutParams(inputW, -2).apply { bottomMargin = gapV })
-        val statusTv = TextView(context).apply {
+        val statusTv = ContrastTextView(context).apply {
             text = "Choose a city or type 2+ characters"
-            textSize = 11.2f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             setTextColor(secondaryCol)
             Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(0, 0, 0, gapV / 2)
@@ -537,25 +538,21 @@ class ClockWeatherCardDesign(
         val accentSpec = Themes.getAccentSpec(accent, settings.accentName)
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
         val badgeTextCol = Themes.getAdaptiveTextColor(accentSpec.gradientColors, secondary = false)
-        val badgeLight = Themes.isLightSurface(accentSpec.gradientColors)
 
         digitalTimeTv.setTextColor(primaryCol)
         Themes.applyCrispTextShadow(digitalTimeTv, settings.tileColor, strong = true)
 
+        val accentFill = accentSpec.gradientColors.map { LayoutMetrics.withAlpha(it, 215) }.toIntArray()
         amPmTv.setTextColor(badgeTextCol)
-        if (badgeLight) {
-            amPmTv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-        } else {
-            amPmTv.setShadowLayer(3f, 0f, 1f, Color.argb(150, 3, 8, 20))
-        }
         amPmTv.background = PanelSurfaceKit.crystalGlassBg(
             ctx = context,
-            fillColors = accentSpec.gradientColors.map { LayoutMetrics.withAlpha(it, 215) }.toIntArray(),
+            fillColors = accentFill,
             accent = accent,
             focused = true,
             cornerRadiusDp = 999f,
             strokeDp = 0.85f
         )
+        Themes.applyImageTextShadow(amPmTv, accentFill)
 
         datePillTv.setTextColor(primaryCol)
         Themes.applyCrispTextShadow(datePillTv, settings.tileColor)
@@ -598,9 +595,14 @@ class ClockWeatherCardDesign(
             lp.width = dialSize
             lp.height = dialSize
         }
-        digitalTimeTv.textSize = if (isNarrow) 24f else 30f
-        datePillTv.textSize = if (isNarrow) 10.5f else 11.6f
-        tempTv.textSize = if (isNarrow) 19.5f else 22.5f
+        val fontScale = if (isNarrow) 0.82f else 1.0f
+        LayoutMetrics.applyDynamicTextSize(digitalTimeTv, LayoutMetrics.TypeRole.CLOCK_TIME, fontScale)
+        LayoutMetrics.applyDynamicTextSize(amPmTv, LayoutMetrics.TypeRole.MICRO, if (isNarrow) 0.88f else 1.0f)
+        LayoutMetrics.applyDynamicTextSize(datePillTv, LayoutMetrics.TypeRole.CAPTION, if (isNarrow) 0.88f else 1.0f)
+        LayoutMetrics.applyDynamicTextSize(weatherIconTv, LayoutMetrics.TypeRole.WEATHER_ICON, if (isNarrow) 0.84f else 1.0f)
+        LayoutMetrics.applyDynamicTextSize(tempTv, LayoutMetrics.TypeRole.WEATHER_TEMP, fontScale)
+        LayoutMetrics.applyDynamicTextSize(condTv, LayoutMetrics.TypeRole.CAPTION, if (isNarrow) 0.88f else 1.0f)
+        LayoutMetrics.applyDynamicTextSize(cityTv, LayoutMetrics.TypeRole.MICRO, if (isNarrow) 0.88f else 1.0f)
         clockFaceView.requestLayout()
 
         val savedCity = settings.prefs.getString(AppSettings.PREF_CACHED_CITY, settings.weatherCity.ifBlank { "Auto Location" })
@@ -727,6 +729,12 @@ class ClockWeatherCardDesign(
         private val coronaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
         private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+        private val numHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            style = Paint.Style.STROKE
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
+        }
         private val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
         private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -858,9 +866,10 @@ class ClockWeatherCardDesign(
             val accent = accentSpec.color
             val accentMid = accentSpec.gradientColors.getOrElse(1) { accent }
             val accentEnd = accentSpec.gradientColors.lastOrNull() ?: accent
-            val isLight = Themes.isLightSurface(Themes.getTheme(currentThemeKey).normalColors) && !spec.showCoronaHalo
-            val dialPrimaryText = if (isLight) Color.rgb(16, 28, 56) else Color.WHITE
-            val dialMutedText = if (isLight) Color.argb(230, 32, 52, 92) else Color.argb(232, 224, 238, 255)
+            val dialColors = Themes.getTheme(currentThemeKey).normalColors
+            val dialPrimaryText = Themes.getAdaptiveTextColor(dialColors, secondary = false, accentColor = accent)
+            val dialMutedText = Themes.getAdaptiveTextColor(dialColors, secondary = true, accentColor = accent)
+            val dialHaloCol = Themes.getContrastHaloColor(currentThemeKey, dialPrimaryText)
 
             cal.timeInMillis = System.currentTimeMillis()
             val sec = cal.get(Calendar.SECOND)
@@ -967,15 +976,22 @@ class ClockWeatherCardDesign(
 
             if (spec.showNumerals) {
                 numPaint.typeface = serifTypeface
+                numHaloPaint.typeface = serifTypeface
+                numHaloPaint.color = dialHaloCol
                 for (hrNum in 1..12) {
                     val ang = Math.toRadians((hrNum * 30 - 90).toDouble())
                     val isCardinal = hrNum % 3 == 0
-                    numPaint.textSize = r * if (isCardinal) 0.22f else 0.165f
+                    val sz = r * if (isCardinal) 0.22f else 0.165f
+                    numPaint.textSize = sz
+                    numHaloPaint.textSize = sz
+                    numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 1.5f), sz * 0.14f)
                     numPaint.color = if (isCardinal) dialPrimaryText else dialMutedText
                     val numDist = r * spec.innerRingRatio
                     val nx = (cx + cos(ang) * numDist).toFloat()
                     val ny = (cy + sin(ang) * numDist).toFloat() - ((numPaint.descent() + numPaint.ascent()) / 2f)
-                    canvas.drawText(hrNum.toString(), nx, ny, numPaint)
+                    val s = hrNum.toString()
+                    canvas.drawText(s, nx, ny, numHaloPaint)
+                    canvas.drawText(s, nx, ny, numPaint)
                 }
             }
 
@@ -985,13 +1001,25 @@ class ClockWeatherCardDesign(
                 val secStr = fmtDigitalSec.format(clockDateHolder)
                 val scale = if (spec.showActivityRings) 0.66f else 1.0f
                 numPaint.typeface = sansTypeface
-                numPaint.textSize = r * 0.40f * scale
+                numHaloPaint.typeface = sansTypeface
+                numHaloPaint.color = dialHaloCol
+                val timeSz = r * 0.40f * scale
+                numPaint.textSize = timeSz
+                numHaloPaint.textSize = timeSz
+                numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 1.8f), timeSz * 0.13f)
                 numPaint.color = dialPrimaryText
-                canvas.drawText(timeStr, cx, cy - r * 0.02f * scale, numPaint)
+                val timeY = cy - r * 0.02f * scale
+                canvas.drawText(timeStr, cx, timeY, numHaloPaint)
+                canvas.drawText(timeStr, cx, timeY, numPaint)
 
-                numPaint.textSize = r * 0.24f * scale
+                val secSz = r * 0.24f * scale
+                numPaint.textSize = secSz
+                numHaloPaint.textSize = secSz
+                numHaloPaint.strokeWidth = maxOf(LayoutMetrics.dpF(context, 1.5f), secSz * 0.14f)
                 numPaint.color = Themes.getContrastHighlightTextColor(currentThemeKey, accentEnd)
-                canvas.drawText(secStr, cx, cy + r * 0.28f * scale, numPaint)
+                val secY = cy + r * 0.28f * scale
+                canvas.drawText(secStr, cx, secY, numHaloPaint)
+                canvas.drawText(secStr, cx, secY, numPaint)
 
                 if (!spec.showActivityRings) {
                     val barW = w * 0.56f

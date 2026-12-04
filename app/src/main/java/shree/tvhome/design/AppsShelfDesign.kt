@@ -99,7 +99,7 @@ object AppsShelfDesign {
         }
         val allStageBudgetH = (bodyContentH - favBandBudgetH).coerceAtLeast(dp(ctx, 175))
 
-        val extraNameplateH = if (settings.nameplateMode == "hidden") 0 else LayoutMetrics.dynamicSpace(ctx, ratio = 0.030f, minDp = 22, maxDp = 29, horizontal = false)
+        val extraNameplateH = if (settings.nameplateMode == "hidden") 0 else LayoutMetrics.nameplateReservePx(ctx)
         val idealBannerH = maxOf(dp(ctx, 42), (idealTileW * 9f / 16f).toInt())
         val idealTileH = idealBannerH + extraNameplateH
 
@@ -168,20 +168,20 @@ object AppsShelfDesign {
                 VectorGlyphDesign(ctx, glyphKey, iconPrimary, iconSecondary),
                 LinearLayout.LayoutParams(iconSize, iconSize).apply { rightMargin = dp(ctx, 8) }
             )
-            val titleTv = TextView(ctx).apply {
+            val titleTv = ContrastTextView(ctx).apply {
                 text = cleanTitle
-                textSize = 12.8f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.SUBTITLE)
                 typeface = Typeface.DEFAULT_BOLD
                 letterSpacing = 0.07f
                 isSingleLine = true
             }
             addView(titleTv, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(ctx, 10) })
 
-            var sortPill: TextView? = null
+            var sortPill: ContrastTextView? = null
             if (!isFavoritesRow && settings != null && onSortChanged != null) {
-                sortPill = TextView(ctx).apply {
+                sortPill = ContrastTextView(ctx).apply {
                     text = if (settings.sortOrder == "za") "⇅  Z-A ORDER" else "⇅  A-Z ORDER"
-                    textSize = 11.4f
+                    LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                     typeface = Typeface.DEFAULT_BOLD
                     isSingleLine = true
                     maxLines = 1
@@ -207,10 +207,10 @@ object AppsShelfDesign {
                 }
                 addView(sortPill, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(ctx, 8) })
             }
-            val countTv = TextView(ctx).apply {
+            val countTv = ContrastTextView(ctx).apply {
                 tag = "count_tv"
                 text = "0 Apps"
-                textSize = 11.4f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(ctx, 11), dp(ctx, 4), dp(ctx, 11), dp(ctx, 4))
                 background = badgeBg(ctx, false, settings)
@@ -267,7 +267,7 @@ object AppsShelfDesign {
         val sizeSpec = Themes.getTileSizeSpec(settings.tileSize)
         val tileW = (geom.cellW * sizeSpec.hiddenScale).toInt()
         val bannerH = maxOf(dp(ctx, 44), (tileW * 9f / 16f).toInt())
-        val tileH = bannerH + dp(ctx, 30)
+        val tileH = bannerH + if (settings.nameplateMode == "hidden") 0 else LayoutMetrics.nameplateReservePx(ctx)
         val sideMargin = maxOf(0, (geom.cellW - tileW) / 2)
         hiddenRow.setPadding(sideMargin, dp(ctx, 4), sideMargin, dp(ctx, 4))
 
@@ -514,6 +514,29 @@ object AppsShelfDesign {
                 view.requestLayout()
             }
             start()
+        }
+    }
+
+    // Refreshes visible tile colors and contrast halos in-place when live backdrop or accent telemetry shifts.
+    fun refreshVisibleTileStyles(
+        settings: AppSettings,
+        favRow: LinearLayout,
+        appGrid: LinearLayout,
+        hiddenRow: LinearLayout
+    ) {
+        for (i in 0 until favRow.childCount) {
+            AppTileDesign.updateTileAppearance(favRow.getChildAt(i), settings)
+        }
+        val conveyor = appGrid.findViewWithTag<CinemaConveyorShelf>("spatial_engine")
+        if (conveyor != null) {
+            for (i in 0 until conveyor.childCount) {
+                AppTileDesign.updateTileAppearance(conveyor.getChildAt(i), settings)
+            }
+        }
+        if (hiddenRow.visibility == View.VISIBLE) {
+            for (i in 0 until hiddenRow.childCount) {
+                AppTileDesign.updateTileAppearance(hiddenRow.getChildAt(i), settings)
+            }
         }
     }
 

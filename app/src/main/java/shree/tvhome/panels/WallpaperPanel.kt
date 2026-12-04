@@ -16,6 +16,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.LiveBackdrop
 import shree.tvhome.core.Themes
+import shree.tvhome.design.ContrastTextView
 import shree.tvhome.design.VectorGlyphDesign
 
 object WallpaperPanel {
@@ -32,9 +33,9 @@ object WallpaperPanel {
         panel.clipToPadding = false
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 12, horizontal = true)
         val gapV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 10, horizontal = false)
-        val smartCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.080f, minDp = 52, maxDp = 68, horizontal = false)
-        val sceneCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.074f, minDp = 48, maxDp = 64, horizontal = false)
-        val pillH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.056f, minDp = 36, maxDp = 48, horizontal = false)
+        val smartCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.084f, minDp = 56, maxDp = 72, horizontal = false)
+        val sceneCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.078f, minDp = 52, maxDp = 68, horizontal = false)
+        val pillH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.060f, minDp = 38, maxDp = 50, horizontal = false)
 
         var savedWallpaper = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
         var savedMode = settings.liveWallpaperMode
@@ -47,6 +48,7 @@ object WallpaperPanel {
                 val isSel = !currentHasCustom && currentSelectedMode == key
                 card.background = cardBg(ctx, card.hasFocus(), isSel, colors, settings.accentColor)
                 card.findViewWithTag<View>("sel_check")?.visibility = if (isSel) View.VISIBLE else View.GONE
+                applyVisualCardTextColors(card, tintedFillColors(card.hasFocus(), isSel, colors, settings.accentColor))
                 PanelSurfaceKit.markPreferredFocus(card, isSel)
             }
         }
@@ -181,7 +183,7 @@ object WallpaperPanel {
             onLiveUpdate()
             syncPhotoSection()
         }
-        addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("Zoom -", "Reset", "Zoom +")) { idx ->
+        val zoomPills = addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("Zoom -", "Reset", "Zoom +")) { idx ->
             var z = settings.wpZoom
             z = when (idx) {
                 0 -> maxOf(1.0f, z - 0.1f)
@@ -191,7 +193,7 @@ object WallpaperPanel {
             settings.wpZoom = z
             onLiveUpdate()
         }
-        addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("◀", "▲", "▼", "▶")) { idx ->
+        val panPills = addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("◀", "▲", "▼", "▶")) { idx ->
             var ox = settings.wpOffsetX
             var oy = settings.wpOffsetY
             val step = LayoutMetrics.dynamicSpace(ctx, ratio = 0.02f, minDp = 16, maxDp = 32, horizontal = true)
@@ -207,12 +209,42 @@ object WallpaperPanel {
         }
         panel.addView(photoControlsBox, LinearLayout.LayoutParams(-1, -2))
 
+        val donePill = ContrastTextView(ctx).apply {
+            text = "✓  Apply & Back"
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.BODY)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            isFocusable = true
+            isClickable = true
+            setOnFocusChangeListener { v, f ->
+                AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
+                v.background = pillBg(ctx, f, true, settings.accentColor, settings.tileColor)
+                setTextColor(Themes.getActiveGlassTextColor(settings.tileColor, secondary = false))
+                Themes.applyCrispTextShadow(this, settings.tileColor)
+            }
+            setOnClickListener { onDone() }
+        }
+
+        val syncAllPillsAndChrome: () -> Unit = {
+            val normalText = Themes.getPrimaryTextColor(settings.tileColor)
+            val activeText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+            (zoomPills + panPills).forEach { tv ->
+                tv.background = pillBg(ctx, tv.hasFocus(), false, settings.accentColor, settings.tileColor)
+                tv.setTextColor(if (tv.hasFocus()) activeText else normalText)
+                Themes.applyCrispTextShadow(tv, settings.tileColor)
+            }
+            donePill.setTextColor(activeText)
+            Themes.applyCrispTextShadow(donePill, settings.tileColor)
+            donePill.background = pillBg(ctx, donePill.hasFocus(), true, settings.accentColor, settings.tileColor)
+        }
+
         syncPhotoSection = {
             val customActive = currentHasCustom
             photoControlsBox.visibility = if (customActive) View.VISIBLE else View.GONE
             pickCard.findViewWithTag<TextView>("card_sub")?.text = settings.wpScaleMode
             pickCard.findViewWithTag<View>("sel_check")?.visibility = if (customActive) View.VISIBLE else View.GONE
             pickCard.background = cardBg(ctx, pickCard.hasFocus(), customActive, pickCardColors, settings.accentColor)
+            applyVisualCardTextColors(pickCard, tintedFillColors(pickCard.hasFocus(), customActive, pickCardColors, settings.accentColor))
 
             val auraOn = settings.photoWeatherAura
             val auraStyle = PanelSurfaceKit.resolveIconBadgeStyle(if (auraOn) "sparkle" else "eye", settings.accentColor)
@@ -220,6 +252,7 @@ object WallpaperPanel {
             auraCard.findViewWithTag<TextView>("card_sub")?.text = if (auraOn) "Active • Dynamic Sky" else "Paused"
             auraCard.findViewWithTag<View>("sel_check")?.visibility = if (auraOn) View.VISIBLE else View.GONE
             auraCard.background = cardBg(ctx, auraCard.hasFocus(), auraOn, auraCardColors, settings.accentColor)
+            applyVisualCardTextColors(auraCard, tintedFillColors(auraCard.hasFocus(), auraOn, auraCardColors, settings.accentColor))
 
             val normalText = Themes.getPrimaryTextColor(settings.tileColor)
             val activeText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
@@ -229,27 +262,12 @@ object WallpaperPanel {
                 tv.tag = sel
                 tv.background = pillBg(ctx, tv.hasFocus(), sel, settings.accentColor, settings.tileColor)
                 tv.setTextColor(if (tv.hasFocus() || sel) activeText else normalText)
+                Themes.applyCrispTextShadow(tv, settings.tileColor)
             }
+            syncAllPillsAndChrome()
         }
         syncPhotoSection()
 
-        val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-        val donePill = TextView(ctx).apply {
-            text = "✓  Apply & Back"
-            textSize = 12.6f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(activeCol)
-            Themes.applyCrispTextShadow(this, settings.tileColor)
-            gravity = Gravity.CENTER
-            isFocusable = true
-            isClickable = true
-            background = pillBg(ctx, false, true, settings.accentColor, settings.tileColor)
-            setOnFocusChangeListener { v, f ->
-                AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
-                v.background = pillBg(ctx, f, true, settings.accentColor, settings.tileColor)
-            }
-            setOnClickListener { onDone() }
-        }
         panel.addView(donePill, LinearLayout.LayoutParams(-1, pillH).apply {
             topMargin = gapV
             bottomMargin = gapV * 3
@@ -268,9 +286,17 @@ object WallpaperPanel {
             }
         }
 
+        val liveStyleSyncListener: () -> Unit = {
+            refreshSelectableCards()
+            syncPhotoSection()
+        }
+        settings.addStyleListener(liveStyleSyncListener)
         panel.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {}
-            override fun onViewDetachedFromWindow(v: View) { revertUncommittedIfNeeded() }
+            override fun onViewDetachedFromWindow(v: View) {
+                settings.removeStyleListener(liveStyleSyncListener)
+                revertUncommittedIfNeeded()
+            }
         })
 
         return PanelSurfaceKit.PanelLifecycle(
@@ -316,7 +342,9 @@ object WallpaperPanel {
         setOnFocusChangeListener { v, f ->
             AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
             if (f) onFocusPreview?.invoke()
-            v.background = cardBg(ctx, f, findViewWithTag<View>("sel_check")?.visibility == View.VISIBLE, gradColors, settings.accentColor)
+            val sel = findViewWithTag<View>("sel_check")?.visibility == View.VISIBLE
+            v.background = cardBg(ctx, f, sel, gradColors, settings.accentColor)
+            applyVisualCardTextColors(this, tintedFillColors(f, sel, gradColors, settings.accentColor))
         }
         setOnClickListener { onClick() }
 
@@ -337,34 +365,44 @@ object WallpaperPanel {
         })
 
         val mid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        mid.addView(TextView(ctx).apply {
+        mid.addView(ContrastTextView(ctx).apply {
+            tag = "card_title"
             text = title
-            textSize = 11.6f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            Themes.applyImageTextShadow(this)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
-        mid.addView(TextView(ctx).apply {
+        mid.addView(ContrastTextView(ctx).apply {
             tag = "card_sub"
             text = sub
-            textSize = 10.0f
-            setTextColor(Color.argb(242, 245, 250, 255))
-            Themes.applyImageTextShadow(this)
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
             isSingleLine = true
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
         addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(TextView(ctx).apply {
+        addView(ContrastTextView(ctx).apply {
             tag = "sel_check"
             text = "✓"
-            textSize = 14f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.SUBTITLE)
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            Themes.applyImageTextShadow(this)
             visibility = if (selected) View.VISIBLE else View.GONE
         })
+        applyVisualCardTextColors(this, tintedFillColors(false, selected, gradColors, settings.accentColor))
+    }
+
+    private fun applyVisualCardTextColors(card: LinearLayout, fillCols: IntArray) {
+        val titleTv = card.findViewWithTag<TextView>("card_title")
+        val subTv = card.findViewWithTag<TextView>("card_sub")
+        val checkTv = card.findViewWithTag<TextView>("sel_check")
+        titleTv?.let { Themes.applyImageTextShadow(it, fillCols) }
+        subTv?.let {
+            it.setTextColor(Themes.getAdaptiveTextColor(fillCols, secondary = true, backdropOverride = fillCols))
+            Themes.applyImageTextShadow(it)
+            val haloCol = Themes.getContrastHaloColor(null, it.currentTextColor, fillCols)
+            (it as? ContrastTextView)?.setContrastHalo(haloCol, 1.05f)
+        }
+        checkTv?.let { Themes.applyImageTextShadow(it, fillCols) }
     }
 
     // Adds a horizontal row of proportional adjustment pills (Fit/Fill, Zoom, Pan) and returns the pill TextViews.
@@ -376,23 +414,21 @@ object WallpaperPanel {
         gapH: Int,
         labels: List<String>,
         onClick: (Int) -> Unit
-    ): List<TextView> {
+    ): List<ContrastTextView> {
         val gapV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 10, horizontal = false)
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             clipChildren = false
             clipToPadding = false
         }
-        val normalText = Themes.getPrimaryTextColor(settings.tileColor)
-        val activeText = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-        val created = ArrayList<TextView>(labels.size)
+        val created = ArrayList<ContrastTextView>(labels.size)
         labels.forEachIndexed { i, txt ->
-            val pill = TextView(ctx).apply {
+            val pill = ContrastTextView(ctx).apply {
                 tag = false
                 text = txt
-                textSize = 11.4f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(normalText)
+                setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
                 Themes.applyCrispTextShadow(this, settings.tileColor)
                 gravity = Gravity.CENTER
                 isFocusable = true
@@ -402,7 +438,11 @@ object WallpaperPanel {
                     val sel = v.tag as? Boolean ?: false
                     AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
                     v.background = pillBg(ctx, f, sel, settings.accentColor, settings.tileColor)
-                    setTextColor(if (f || sel) activeText else normalText)
+                    setTextColor(
+                        if (f || sel) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+                        else Themes.getPrimaryTextColor(settings.tileColor)
+                    )
+                    Themes.applyCrispTextShadow(this, settings.tileColor)
                 }
                 setOnClickListener { onClick(i) }
             }
@@ -415,10 +455,10 @@ object WallpaperPanel {
         return created
     }
 
-    private fun cardBg(ctx: Context, focused: Boolean, selected: Boolean, colors: IntArray, accent: Int): PanelSurfaceKit.CrystalGlassDrawable {
+    private fun tintedFillColors(focused: Boolean, selected: Boolean, colors: IntArray, accent: Int): IntArray {
         val topAlpha = if (focused || selected) 138 else 86
         val botAlpha = if (focused || selected) 98 else 56
-        val tinted = if (colors.size >= 2) {
+        return if (colors.size >= 2) {
             colors.mapIndexed { idx, c ->
                 val a = if (idx == 0) topAlpha else botAlpha
                 LayoutMetrics.withAlpha(c, a)
@@ -427,6 +467,10 @@ object WallpaperPanel {
             val baseCol = colors.firstOrNull() ?: accent
             intArrayOf(LayoutMetrics.withAlpha(baseCol, topAlpha), LayoutMetrics.withAlpha(baseCol, botAlpha))
         }
+    }
+
+    private fun cardBg(ctx: Context, focused: Boolean, selected: Boolean, colors: IntArray, accent: Int): PanelSurfaceKit.CrystalGlassDrawable {
+        val tinted = tintedFillColors(focused, selected, colors, accent)
         return PanelSurfaceKit.crystalGlassBg(
             ctx = ctx,
             fillColors = tinted,

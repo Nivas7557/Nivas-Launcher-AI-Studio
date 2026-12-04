@@ -9,6 +9,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewParent
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.SeekBar
 import shree.tvhome.panels.InlineStyleSubMenus
 import shree.tvhome.panels.PanelSurfaceKit
@@ -34,7 +36,8 @@ object FocusRouter {
     // Finds the first visible, enabled focusable child inside any container dynamically.
     fun findFirstFocusable(root: View): View? {
         if (root.visibility != View.VISIBLE || !root.isEnabled) return null
-        if (root.isFocusable) return root
+        val isScrollContainer = root is HorizontalScrollView || root is ScrollView
+        if (!isScrollContainer && root.isFocusable) return root
         if (root is ViewGroup) {
             for (i in 0 until root.childCount) {
                 val found = findFirstFocusable(root.getChildAt(i))
@@ -68,15 +71,17 @@ object FocusRouter {
     private fun findNextHorizontalInSubMenu(subMenu: ViewGroup, current: View, direction: Int): View? {
         val list = ArrayList<View>(16)
         collectVisibleFocusables(subMenu, list)
+        if (list.isEmpty()) return null
         val idx = list.indexOf(current)
         if (idx < 0) return list.firstOrNull()
         val targetIdx = if (direction == View.FOCUS_LEFT) idx - 1 else idx + 1
-        return list.getOrNull(targetIdx)
+        return list.getOrNull(targetIdx) ?: current
     }
 
     private fun collectVisibleFocusables(root: View, out: MutableList<View>) {
         if (root.visibility != View.VISIBLE || !root.isEnabled) return
-        if (root.isFocusable) {
+        val isScrollContainer = root is HorizontalScrollView || root is ScrollView
+        if (!isScrollContainer && root.isFocusable) {
             out.add(root)
             return
         }

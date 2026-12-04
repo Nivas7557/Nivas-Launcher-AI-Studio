@@ -394,7 +394,7 @@ object AppTileDesign {
         val dominantCol = extractDominantColor(pkg, iconDrawable, settings.accentColor)
         val (bannerDrawable, isNativeBanner) = resolveOrGenerateBanner(ctx, pm, info, pkg, dominantCol, iconDrawable)
 
-        val bannerH = computeBannerHeight(ctx, w, h)
+        val bannerH = computeBannerHeight(ctx, w, h, settings.nameplateMode == "hidden")
         val pillGap = LayoutMetrics.dp(ctx, 5)
 
         val root = LinearLayout(ctx).apply {
@@ -422,9 +422,12 @@ object AppTileDesign {
 
         val badgeStr = settings.iconBadge
         if (badgeStr.isNotEmpty()) {
-            val badgeTv = TextView(ctx).apply {
+            val badgeTv = ContrastTextView(ctx).apply {
+                tag = "tile_badge"
                 text = badgeStr
-                textSize = 10.5f
+                LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
+                setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
+                Themes.applyCrispTextShadow(this, settings.tileColor)
                 gravity = Gravity.CENTER
                 background = PanelSurfaceKit.glassCircleBg(ctx, settings.accentColor, focused = false, themeKey = settings.tileColor)
             }
@@ -436,17 +439,18 @@ object AppTileDesign {
             })
         }
 
-        val starTv = TextView(ctx).apply {
+        val starTv = ContrastTextView(ctx).apply {
             tag = "fav_star"
             text = "★"
-            textSize = 11f
-            setTextColor(Color.rgb(255, 208, 76))
-            setShadowLayer(3f, 0f, 1f, Color.argb(180, 0, 0, 0))
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.MICRO)
+            setTextColor(Color.rgb(255, 214, 92))
+            setContrastHalo(Color.argb(235, 5, 9, 22), 1.1f)
+            setShadowLayer(LayoutMetrics.dpF(ctx, 2.2f), 0f, 0f, Color.argb(175, 4, 8, 20))
             gravity = Gravity.CENTER
             setPadding(LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 1))
             background = PanelSurfaceKit.crystalGlassBg(
                 ctx = ctx,
-                fillColors = intArrayOf(Color.argb(105, 14, 22, 44), Color.argb(72, 8, 14, 30)),
+                fillColors = intArrayOf(Color.argb(115, 14, 22, 44), Color.argb(80, 8, 14, 30)),
                 accent = Color.rgb(255, 212, 88),
                 focused = false,
                 cornerRadiusDp = 999f,
@@ -462,10 +466,11 @@ object AppTileDesign {
             rightMargin = starMargin
         })
 
-        val namePill = TextView(ctx).apply {
+        val pillScale = (w / LayoutMetrics.dpF(ctx, 114f)).coerceIn(0.86f, 1.16f)
+        val namePill = ContrastTextView(ctx).apply {
             tag = "tile_label"
             text = label
-            textSize = 11.8f
+            LayoutMetrics.applyDynamicTextSize(this, LayoutMetrics.TypeRole.CAPTION, pillScale)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             isSingleLine = true
@@ -584,8 +589,8 @@ object AppTileDesign {
     }
 
     // Computes strict 16:9 banner height clamped comfortably inside tile total height.
-    private fun computeBannerHeight(ctx: Context, w: Int, totalH: Int): Int {
-        val reservedForPill = LayoutMetrics.dp(ctx, 30)
+    private fun computeBannerHeight(ctx: Context, w: Int, totalH: Int, hideNameplate: Boolean): Int {
+        val reservedForPill = if (hideNameplate) 0 else LayoutMetrics.nameplateReservePx(ctx)
         val ideal169 = (w * 9f / 16f).toInt()
         return minOf(ideal169, (totalH - reservedForPill).coerceAtLeast(LayoutMetrics.dp(ctx, 40)))
     }
@@ -599,7 +604,7 @@ object AppTileDesign {
 
         if (targetW > 0 && targetH > 0 && bannerSurface != null) {
             val lp = bannerSurface.layoutParams
-            val newBannerH = computeBannerHeight(tile.context, targetW, targetH)
+            val newBannerH = computeBannerHeight(tile.context, targetW, targetH, settings.nameplateMode == "hidden")
             if (lp != null && (lp.width != targetW || lp.height != newBannerH)) {
                 lp.width = targetW
                 lp.height = newBannerH
@@ -608,7 +613,16 @@ object AppTileDesign {
             labelTv?.maxWidth = targetW
         }
 
+        bannerSurface?.findViewWithTag<ContrastTextView>("tile_badge")?.let { badgeTv ->
+            badgeTv.setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
+            Themes.applyCrispTextShadow(badgeTv, settings.tileColor)
+            badgeTv.background = PanelSurfaceKit.glassCircleBg(tile.context, settings.accentColor, focused = false, themeKey = settings.tileColor)
+        }
+
         if (labelTv != null) {
+            val refW = if (targetW > 0) targetW else bannerSurface?.layoutParams?.width?.takeIf { it > 0 } ?: LayoutMetrics.dp(tile.context, 114)
+            val pillScale = (refW / LayoutMetrics.dpF(tile.context, 114f)).coerceIn(0.86f, 1.16f)
+            LayoutMetrics.applyDynamicTextSize(labelTv, LayoutMetrics.TypeRole.CAPTION, pillScale)
             labelTv.visibility = when (settings.nameplateMode) {
                 "hidden" -> View.GONE
                 "focus", "focus_only" -> if (focused) View.VISIBLE else View.INVISIBLE
