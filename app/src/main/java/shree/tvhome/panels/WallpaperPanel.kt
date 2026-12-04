@@ -32,9 +32,9 @@ object WallpaperPanel {
         panel.clipToPadding = false
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 12, horizontal = true)
         val gapV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 10, horizontal = false)
-        val smartCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.072f, minDp = 46, maxDp = 62, horizontal = false)
-        val sceneCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.066f, minDp = 42, maxDp = 58, horizontal = false)
-        val pillH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.052f, minDp = 32, maxDp = 44, horizontal = false)
+        val smartCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.080f, minDp = 52, maxDp = 68, horizontal = false)
+        val sceneCardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.074f, minDp = 48, maxDp = 64, horizontal = false)
+        val pillH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.056f, minDp = 36, maxDp = 48, horizontal = false)
 
         var savedWallpaper = settings.prefs.getString(AppSettings.PREF_WALLPAPER, null)
         var savedMode = settings.liveWallpaperMode
@@ -191,7 +191,7 @@ object WallpaperPanel {
             settings.wpZoom = z
             onLiveUpdate()
         }
-        addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("⬅", "⬆", "⬇", "➡")) { idx ->
+        addPillRow(ctx, photoControlsBox, settings, pillH, gapH, listOf("◀", "▲", "▼", "▶")) { idx ->
             var ox = settings.wpOffsetX
             var oy = settings.wpOffsetY
             val step = LayoutMetrics.dynamicSpace(ctx, ratio = 0.02f, minDp = 16, maxDp = 32, horizontal = true)
@@ -236,9 +236,10 @@ object WallpaperPanel {
         val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val donePill = TextView(ctx).apply {
             text = "✓  Apply & Back"
-            textSize = 11f
+            textSize = 12.6f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(activeCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true
@@ -323,7 +324,7 @@ object WallpaperPanel {
         val glyphSize = (badgeSize * 0.56f).toInt().coerceAtLeast(LayoutMetrics.dp(ctx, 13))
         val badgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(glyphKey, settings.accentColor)
         val iconBadge = FrameLayout(ctx).apply {
-            background = PanelSurfaceKit.glassBadgeBg(ctx, badgeStyle.primary, badgeStyle.secondary, cornerRadiusDp = 9f)
+            background = PanelSurfaceKit.glassBadgeBg(ctx, badgeStyle.primary, badgeStyle.secondary, cornerRadiusDp = 7f)
             addView(
                 VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary).apply {
                     tag = "card_glyph"
@@ -338,25 +339,30 @@ object WallpaperPanel {
         val mid = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         mid.addView(TextView(ctx).apply {
             text = title
-            textSize = 9.5f
+            textSize = 11.6f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            Themes.applyImageTextShadow(this)
             isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
         })
         mid.addView(TextView(ctx).apply {
             tag = "card_sub"
             text = sub
-            textSize = 7.8f
-            setTextColor(Color.argb(215, 235, 245, 255))
+            textSize = 10.0f
+            setTextColor(Color.argb(242, 245, 250, 255))
+            Themes.applyImageTextShadow(this)
             isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
         })
         addView(mid, LinearLayout.LayoutParams(0, -2, 1f))
         addView(TextView(ctx).apply {
             tag = "sel_check"
             text = "✓"
-            textSize = 12f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            Themes.applyImageTextShadow(this)
             visibility = if (selected) View.VISIBLE else View.GONE
         })
     }
@@ -384,9 +390,10 @@ object WallpaperPanel {
             val pill = TextView(ctx).apply {
                 tag = false
                 text = txt
-                textSize = 9.5f
+                textSize = 11.4f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(normalText)
+                Themes.applyCrispTextShadow(this, settings.tileColor)
                 gravity = Gravity.CENTER
                 isFocusable = true
                 isClickable = true

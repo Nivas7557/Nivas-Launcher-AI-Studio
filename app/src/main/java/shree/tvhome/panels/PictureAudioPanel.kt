@@ -35,6 +35,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.DeviceSpecs
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 import java.util.Locale
 import kotlin.math.abs
 
@@ -80,11 +81,11 @@ object PictureAudioPanel {
             clipChildren = false
             clipToPadding = false
         }
-        val brightSeek = addSliderCard(ctx, slidersOnlyBox, settings, "☀  Custom Brightness", settings.customBrightnessPct) { p ->
+        val brightSeek = addSliderCard(ctx, slidersOnlyBox, settings, "sun", "Custom Brightness", settings.customBrightnessPct) { p ->
             settings.customBrightnessPct = p
             applyBrightness(ctx, p)
         }
-        val warmSeek = addSliderCard(ctx, slidersOnlyBox, settings, "🌅  Warmth / Eye-Care Tint", settings.customWarmthPct) { w ->
+        val warmSeek = addSliderCard(ctx, slidersOnlyBox, settings, "eye", "Warmth / Eye-Care Tint", settings.customWarmthPct) { w ->
             settings.customWarmthPct = w
             applyWarmTintOverlay(ctx, w)
         }
@@ -117,9 +118,10 @@ object PictureAudioPanel {
             val titleTv = makeText(
                 ctx,
                 if (isSel) "✓  ${preset.label}" else "○  ${preset.label}",
-                10.5f,
+                12.2f,
                 if (isSel) activeCol else primaryCol,
-                true
+                true,
+                settings.tileColor
             )
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -151,7 +153,7 @@ object PictureAudioPanel {
                 }
             }
             card.addView(titleTv, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(makeText(ctx, "$targetBright%", 9f, if (isSel) activeCol else secondaryCol, true))
+            card.addView(makeText(ctx, "$targetBright%", 11.0f, if (isSel) activeCol else secondaryCol, true, settings.tileColor))
             modeCards.add(card to titleTv)
             panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
         }
@@ -179,7 +181,7 @@ object PictureAudioPanel {
         val tCards = ArrayList<Pair<LinearLayout, TextView>>()
         baseTimeouts.forEach { opt ->
             val isSel = isTimeoutMatch(activeTimeout, opt.millis)
-            val tv = makeText(ctx, if (isSel) "✓  ${opt.label}" else "○  ${opt.label}", 10.5f, if (isSel) activeCol else primaryCol, true)
+            val tv = makeText(ctx, if (isSel) "✓  ${opt.label}" else "○  ${opt.label}", 12.2f, if (isSel) activeCol else primaryCol, true, settings.tileColor)
             val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -279,7 +281,7 @@ object PictureAudioPanel {
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "DETECTED TV & HDMI INPUTS")
         val inputs = DeviceSpecs.getTvInputs(ctx)
         if (inputs.isEmpty()) {
-            panel.addView(makeText(ctx, "No external HDMI tuner inputs reported by this TV.", 9.5f, Themes.getSecondaryTextColor(settings.tileColor), false).apply {
+            panel.addView(makeText(ctx, "No external HDMI tuner inputs reported by this TV.", 11.4f, Themes.getSecondaryTextColor(settings.tileColor), false, settings.tileColor).apply {
                 setPadding(dp(ctx, 4), dp(ctx, 8), dp(ctx, 4), dp(ctx, 12))
             })
         } else {
@@ -306,7 +308,7 @@ object PictureAudioPanel {
         val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = bm?.adapter ?: @Suppress("DEPRECATION") BluetoothAdapter.getDefaultAdapter()
         if (adapter == null) {
-            panel.addView(makeText(ctx, "Bluetooth hardware not detected on this device.", 10.5f, Themes.getSecondaryTextColor(settings.tileColor), false))
+            panel.addView(makeText(ctx, "Bluetooth hardware not detected on this device.", 12.0f, Themes.getSecondaryTextColor(settings.tileColor), false, settings.tileColor))
             addBackBtn(ctx, panel, settings, onBack)
             return PanelSurfaceKit.PanelLifecycle()
         }
@@ -396,7 +398,7 @@ object PictureAudioPanel {
         }
         panel.addView(permBtn, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 8) })
 
-        emptyTv = makeText(ctx, "No paired Bluetooth devices found.", 9.5f, Themes.getSecondaryTextColor(settings.tileColor), false)
+        emptyTv = makeText(ctx, "No paired Bluetooth devices found.", 11.4f, Themes.getSecondaryTextColor(settings.tileColor), false, settings.tileColor)
         panel.addView(emptyTv)
         panel.addView(devicesBox, LinearLayout.LayoutParams(-1, -2))
 
@@ -423,8 +425,17 @@ object PictureAudioPanel {
             setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, true, settings.tileColor)
         }
-        storageCard.addView(makeText(ctx, "Used: $usedGb / $totalGb ($usedPct%)", 10.5f, activeCol, true))
-        storageCard.addView(makeText(ctx, "Available Space: $freeGb Free", 9f, Color.rgb(125, 245, 182), true))
+        storageCard.addView(makeText(ctx, "Used: $usedGb / $totalGb ($usedPct%)", 12.2f, activeCol, true, settings.tileColor))
+        storageCard.addView(
+            makeText(
+                ctx,
+                "Available Space: $freeGb Free",
+                11.0f,
+                Themes.getContrastHighlightTextColor(settings.tileColor, Color.rgb(108, 245, 175)),
+                true,
+                settings.tileColor
+            )
+        )
         panel.addView(storageCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 10) })
 
         PanelSurfaceKit.addSectionHeader(ctx, panel, settings, "INSTALLED APPS")
@@ -496,6 +507,7 @@ object PictureAudioPanel {
         ctx: Context,
         parent: LinearLayout,
         settings: AppSettings,
+        glyphKey: String,
         label: String,
         initPct: Int,
         onChange: (Int) -> Unit
@@ -506,9 +518,25 @@ object PictureAudioPanel {
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
         }
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
-        val top = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val pct = makeText(ctx, "$initPct%", 10.5f, settings.accentColor, true)
-        top.addView(makeText(ctx, label, 10.5f, primaryCol, true))
+        val badgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(glyphKey, settings.accentColor)
+        val top = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val glyphSize = dp(ctx, 16)
+        top.addView(
+            VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary),
+            LinearLayout.LayoutParams(glyphSize, glyphSize).apply { rightMargin = dp(ctx, 7) }
+        )
+        val pct = makeText(
+            ctx,
+            "$initPct%",
+            12.2f,
+            Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor),
+            true,
+            settings.tileColor
+        )
+        top.addView(makeText(ctx, label, 12.2f, primaryCol, true, settings.tileColor))
         top.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
         top.addView(pct)
         card.addView(top)
@@ -537,26 +565,28 @@ object PictureAudioPanel {
     private fun addBackBtn(ctx: Context, panel: LinearLayout, settings: AppSettings, onBack: () -> Unit) {
         val btn = TextView(ctx).apply {
             text = "‹  Back to Quick Settings"
-            textSize = 10.5f
+            textSize = 12.2f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Themes.getActiveGlassTextColor(settings.tileColor, secondary = false))
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             gravity = Gravity.CENTER
             isFocusable = true
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, true, settings.tileColor)
             setOnFocusChangeListener { v, f -> AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f) }
             setOnClickListener { onBack() }
         }
-        panel.addView(btn, LinearLayout.LayoutParams(-1, dp(ctx, 40)).apply {
+        panel.addView(btn, LinearLayout.LayoutParams(-1, dp(ctx, 44)).apply {
             topMargin = dp(ctx, 10)
             bottomMargin = dp(ctx, 20)
         })
     }
 
-    private fun makeText(ctx: Context, v: String, sz: Float, col: Int, bld: Boolean) = TextView(ctx).apply {
+    private fun makeText(ctx: Context, v: String, sz: Float, col: Int, bld: Boolean, themeKey: String? = null) = TextView(ctx).apply {
         text = v
         textSize = sz
         setTextColor(col)
         if (bld) typeface = Typeface.DEFAULT_BOLD
+        if (themeKey != null) Themes.applyCrispTextShadow(this, themeKey)
     }
 
     private fun dp(ctx: Context, v: Int): Int = LayoutMetrics.dp(ctx, v)

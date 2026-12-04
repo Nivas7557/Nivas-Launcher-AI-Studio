@@ -83,6 +83,16 @@ object InlineStyleSubMenus {
             val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.005f, minDp = 5, maxDp = 7, horizontal = false)
             setPadding(padH, padV, padH, padV)
 
+            val hintTv = TextView(ctx).apply {
+                text = "◄  Left/Right preview • OK save • Up/Down close  ►"
+                textSize = 9.6f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(LayoutMetrics.dp(ctx, 6), 0, LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 2))
+            }
+
             var lastTheme = ""
             var lastAccent = 0
             val syncContainerBg = {
@@ -96,6 +106,8 @@ object InlineStyleSubMenus {
                         cornerRadiusDp = 14f,
                         elevated = false
                     )
+                    hintTv.setTextColor(Themes.getSecondaryTextColor(settings.tileColor))
+                    Themes.applyCrispTextShadow(hintTv, settings.tileColor)
                 }
             }
             syncContainerBg()
@@ -104,16 +116,7 @@ object InlineStyleSubMenus {
                 override fun onViewAttachedToWindow(v: View) {}
                 override fun onViewDetachedFromWindow(v: View) { settings.removeStyleListener(syncContainerBg) }
             })
-            addView(TextView(ctx).apply {
-                text = "◄  Left/Right preview • OK save • Up/Down close  ►"
-                textSize = 7.4f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.END
-                setTextColor(Themes.getSecondaryTextColor(settings.tileColor))
-                setPadding(LayoutMetrics.dp(ctx, 6), 0, LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 1))
-            }, LinearLayout.LayoutParams(-1, -2))
+            addView(hintTv, LinearLayout.LayoutParams(-1, -2))
         }
 
     // Builds a single horizontal row of proportional option chips without horizontal clipping.
@@ -151,13 +154,14 @@ object InlineStyleSubMenus {
                     if (active) Themes.getActiveGlassTextColor(settings.tileColor)
                     else Themes.getPrimaryTextColor(settings.tileColor)
                 )
+                Themes.applyCrispTextShadow(tv, settings.tileColor)
             }
         }
 
         options.forEachIndexed { idx, (key, label) ->
             val tv = TextView(ctx).apply {
                 text = getDynamicLabel?.invoke(key) ?: label
-                textSize = 9.4f
+                textSize = 11.4f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isSingleLine = true
@@ -294,14 +298,14 @@ object InlineStyleSubMenus {
 
             val titleTv = TextView(ctx).apply {
                 text = title
-                textSize = 8.8f
+                textSize = 11.0f
                 typeface = Typeface.DEFAULT_BOLD
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
             val subTv = TextView(ctx).apply {
                 text = subtitle
-                textSize = 7.0f
+                textSize = 9.2f
                 isSingleLine = true
                 ellipsize = TextUtils.TruncateAt.END
             }
@@ -349,6 +353,8 @@ object InlineStyleSubMenus {
                     if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
                     else Themes.getSecondaryTextColor(settings.tileColor)
                 )
+                Themes.applyCrispTextShadow(titleTv, settings.tileColor)
+                Themes.applyCrispTextShadow(subTv, settings.tileColor)
             }
             syncVisual()
 
@@ -426,13 +432,13 @@ object InlineStyleSubMenus {
         }
         val saveTitle = TextView(ctx).apply {
             text = "+ Save Look"
-            textSize = 8.8f
+            textSize = 11.0f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
         val saveSub = TextView(ctx).apply {
             text = "Save Offline"
-            textSize = 7.0f
+            textSize = 9.2f
             gravity = Gravity.CENTER
         }
         saveCard.addView(saveIcon)
@@ -450,6 +456,8 @@ object InlineStyleSubMenus {
                 if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
                 else Themes.getSecondaryTextColor(settings.tileColor)
             )
+            Themes.applyCrispTextShadow(saveTitle, settings.tileColor)
+            Themes.applyCrispTextShadow(saveSub, settings.tileColor)
         }
         syncSaveVisual()
         saveCard.setOnFocusChangeListener { v, f ->
@@ -494,7 +502,7 @@ object InlineStyleSubMenus {
             }
         }
         cards.add(MoodCardEntry("_save_look", "", "", "", "", saveCard, syncSaveVisual))
-        row.addView(saveCard, LinearLayout.LayoutParams(cardW, previewH + LayoutMetrics.dp(ctx, 28)))
+        row.addView(saveCard, LinearLayout.LayoutParams(cardW, previewH + LayoutMetrics.dp(ctx, 36)))
 
         cacheRepo.loadCustomPresetsAsync { savedList ->
             if (!row.isAttachedToWindow) return@loadCustomPresetsAsync
@@ -640,6 +648,7 @@ object InlineStyleSubMenus {
                     if (active) Themes.getActiveGlassTextColor(settings.tileColor)
                     else Themes.getPrimaryTextColor(settings.tileColor)
                 )
+                Themes.applyCrispTextShadow(btn, settings.tileColor)
             }
         }
 
@@ -647,7 +656,7 @@ object InlineStyleSubMenus {
             val btn = TextView(ctx).apply {
                 tag = "motion_${spec.key}"
                 text = spec.label
-                textSize = 9.4f
+                textSize = 11.4f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isSingleLine = true

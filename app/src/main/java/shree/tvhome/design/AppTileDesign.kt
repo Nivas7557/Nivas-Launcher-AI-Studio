@@ -424,11 +424,11 @@ object AppTileDesign {
         if (badgeStr.isNotEmpty()) {
             val badgeTv = TextView(ctx).apply {
                 text = badgeStr
-                textSize = 9.5f
+                textSize = 10.5f
                 gravity = Gravity.CENTER
                 background = PanelSurfaceKit.glassCircleBg(ctx, settings.accentColor, focused = false, themeKey = settings.tileColor)
             }
-            val bSize = LayoutMetrics.dp(ctx, 18)
+            val bSize = LayoutMetrics.dp(ctx, 20)
             val m = LayoutMetrics.dp(ctx, 7)
             bannerSurface.addView(badgeTv, FrameLayout.LayoutParams(bSize, bSize, Gravity.BOTTOM or Gravity.END).apply {
                 bottomMargin = m
@@ -439,10 +439,11 @@ object AppTileDesign {
         val starTv = TextView(ctx).apply {
             tag = "fav_star"
             text = "★"
-            textSize = 10f
-            setTextColor(Color.rgb(255, 206, 72))
+            textSize = 11f
+            setTextColor(Color.rgb(255, 208, 76))
+            setShadowLayer(3f, 0f, 1f, Color.argb(180, 0, 0, 0))
             gravity = Gravity.CENTER
-            setPadding(LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1))
+            setPadding(LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 1))
             background = PanelSurfaceKit.crystalGlassBg(
                 ctx = ctx,
                 fillColors = intArrayOf(Color.argb(105, 14, 22, 44), Color.argb(72, 8, 14, 30)),
@@ -464,13 +465,13 @@ object AppTileDesign {
         val namePill = TextView(ctx).apply {
             tag = "tile_label"
             text = label
-            textSize = 9.8f
+            textSize = 11.8f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             isSingleLine = true
             maxWidth = w
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(LayoutMetrics.dp(ctx, 10), LayoutMetrics.dp(ctx, 3), LayoutMetrics.dp(ctx, 10), LayoutMetrics.dp(ctx, 3))
+            setPadding(LayoutMetrics.dp(ctx, 11), LayoutMetrics.dp(ctx, 3), LayoutMetrics.dp(ctx, 11), LayoutMetrics.dp(ctx, 3))
         }
 
         val stateHolder = TileStateHolder(
@@ -491,6 +492,7 @@ object AppTileDesign {
                 if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
                 else Themes.getPrimaryTextColor(settings.tileColor)
             )
+            Themes.applyCrispTextShadow(namePill, settings.tileColor)
             namePill.background = PanelSurfaceKit.glassPillBg(ctx, dominantCol, focused, settings.tileColor)
         }
         applyPillStyle(false)
@@ -583,7 +585,7 @@ object AppTileDesign {
 
     // Computes strict 16:9 banner height clamped comfortably inside tile total height.
     private fun computeBannerHeight(ctx: Context, w: Int, totalH: Int): Int {
-        val reservedForPill = LayoutMetrics.dp(ctx, 26)
+        val reservedForPill = LayoutMetrics.dp(ctx, 30)
         val ideal169 = (w * 9f / 16f).toInt()
         return minOf(ideal169, (totalH - reservedForPill).coerceAtLeast(LayoutMetrics.dp(ctx, 40)))
     }
@@ -616,6 +618,7 @@ object AppTileDesign {
                 if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
                 else Themes.getPrimaryTextColor(settings.tileColor)
             )
+            Themes.applyCrispTextShadow(labelTv, settings.tileColor)
             labelTv.background = PanelSurfaceKit.glassPillBg(tile.context, glowCol, focused, settings.tileColor)
         }
         bannerSurface?.invalidate()

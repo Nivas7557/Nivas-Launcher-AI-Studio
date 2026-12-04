@@ -215,10 +215,13 @@ class PanelHub(
             val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
             val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
             headerTitleTv.setTextColor(primaryCol)
+            Themes.applyCrispTextShadow(headerTitleTv, settings.tileColor)
             closeX.setTextColor(if (closeX.hasFocus()) Color.WHITE else primaryCol)
+            Themes.applyCrispTextShadow(closeX, settings.tileColor)
             closeX.background = closeBtnBg(closeX.hasFocus())
-            dividerView.setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 38))
+            dividerView.setBackgroundColor(LayoutMetrics.withAlpha(secondaryCol, 42))
             backCrumb.setTextColor(if (backCrumb.hasFocus()) Themes.getActiveGlassTextColor(settings.tileColor) else primaryCol)
+            Themes.applyCrispTextShadow(backCrumb, settings.tileColor)
             backCrumb.background = PanelSurfaceKit.glassCardBg(context, settings.accentColor, backCrumb.hasFocus(), settings.tileColor)
         }
     }
@@ -337,7 +340,7 @@ class PanelHub(
 
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 10, maxDp = 20, horizontal = true)
         val padV = LayoutMetrics.dynamicSpace(context, ratio = 0.016f, minDp = 10, maxDp = 20, horizontal = false)
-        val closeSize = LayoutMetrics.dynamicSpace(context, ratio = 0.032f, minDp = 24, maxDp = 34, horizontal = false)
+        val closeSize = LayoutMetrics.dynamicSpace(context, ratio = 0.034f, minDp = 26, maxDp = 36, horizontal = false)
         drawerLayout.setPadding(padH, padV, padH, padV)
 
         val topRow = LinearLayout(context).apply {
@@ -349,7 +352,7 @@ class PanelHub(
         }
 
         backCrumb = TextView(context).apply {
-            textSize = 11f
+            textSize = 12.4f
             typeface = Typeface.DEFAULT_BOLD
             isFocusable = true
             isClickable = true
@@ -364,8 +367,8 @@ class PanelHub(
         }
         topRow.addView(backCrumb, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = padH / 2 })
 
-        val badgeSize = LayoutMetrics.dp(context, 28)
-        val glyphSize = LayoutMetrics.dp(context, 16)
+        val badgeSize = LayoutMetrics.dp(context, 30)
+        val glyphSize = LayoutMetrics.dp(context, 17)
         headerGlyph = VectorGlyphDesign(context, "sparkle", settings.accentColor, settings.accentColor)
         headerBadge = FrameLayout(context).apply {
             addView(headerGlyph, FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER))
@@ -373,7 +376,7 @@ class PanelHub(
         topRow.addView(headerBadge, LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = padH / 2 })
 
         headerTitleTv = TextView(context).apply {
-            textSize = 13f
+            textSize = 14.8f
             typeface = Typeface.DEFAULT_BOLD
         }
         topRow.addView(headerTitleTv)
@@ -381,7 +384,7 @@ class PanelHub(
 
         closeX = TextView(context).apply {
             text = "✕"
-            textSize = 12f
+            textSize = 13.8f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             isFocusable = true
@@ -425,7 +428,7 @@ class PanelHub(
 
         val headerBadgeStyle = PanelSurfaceKit.resolveIconBadgeStyle(spec.icon, settings.accentColor)
         headerBadge.background = PanelSurfaceKit.glassBadgeBg(
-            context, headerBadgeStyle.primary, headerBadgeStyle.secondary, cornerRadiusDp = 9f
+            context, headerBadgeStyle.primary, headerBadgeStyle.secondary, cornerRadiusDp = 7f
         )
         headerGlyph.setIcon(headerBadgeStyle.glyphKey, headerBadgeStyle.primary, headerBadgeStyle.secondary)
         headerTitleTv.text = spec.title

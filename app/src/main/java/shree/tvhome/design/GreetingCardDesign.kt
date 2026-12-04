@@ -26,15 +26,15 @@ class GreetingCardDesign(
     private var accentColor: Int
 ) : LinearLayout(ctx) {
 
-    private data class GreetingPeriodSpec(val hours: IntRange, val emoji: String, val label: String)
+    private data class GreetingPeriodSpec(val hours: IntRange, val glyph: String, val label: String)
 
     private val greetingPeriods = listOf(
-        GreetingPeriodSpec(5..11, "☀️", "Good Morning"),
-        GreetingPeriodSpec(12..16, "🌤️", "Good Afternoon"),
-        GreetingPeriodSpec(17..20, "🌆", "Good Evening")
+        GreetingPeriodSpec(5..11, "sun", "Good Morning"),
+        GreetingPeriodSpec(12..16, "sun", "Good Afternoon"),
+        GreetingPeriodSpec(17..20, "moon", "Good Evening")
     )
 
-    private val iconTv = TextView(ctx)
+    private val glyphView = VectorGlyphDesign(ctx, "sun", Color.rgb(245, 214, 148), Color.rgb(138, 206, 255))
     private val titleTv = TextView(ctx)
     private var overlayBubble: TextView? = null
     private var fogAnim: ValueAnimator? = null
@@ -61,18 +61,16 @@ class GreetingCardDesign(
         setWillNotDraw(false)
         setPadding(dp(14), dp(7), dp(16), dp(7))
 
-        iconTv.apply {
-            textSize = 15f
-            setPadding(0, 0, dp(8), 0)
-        }
+        val glyphSz = dp(20)
         titleTv.apply {
-            textSize = 12.5f
+            textSize = 14.2f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            setShadowLayer(4f, 0f, 1.4f, Color.argb(165, 3, 8, 22))
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
         }
-        addView(iconTv)
+        addView(glyphView, LayoutParams(glyphSz, glyphSz).apply { rightMargin = dp(8) })
         addView(titleTv)
         updateGreeting(userName, customPhrase)
         setAccentColor(accentColor)
@@ -108,10 +106,12 @@ class GreetingCardDesign(
 
         val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val matched = greetingPeriods.find { hr in it.hours }
-        val emoji = matched?.emoji ?: "🌙"
+        val glyphKey = matched?.glyph ?: "moon"
         val autoGreet = matched?.label ?: "Good Night"
 
-        iconTv.text = emoji
+        val primaryGlyph = if (glyphKey == "sun") Color.rgb(248, 222, 162) else Color.rgb(186, 218, 255)
+        val secondaryGlyph = if (glyphKey == "sun") Color.rgb(142, 206, 255) else Color.rgb(232, 198, 138)
+        glyphView.setIcon(glyphKey, primaryGlyph, secondaryGlyph)
         titleTv.typeface = Typeface.create(fontFamily, Typeface.BOLD)
         val cleanName = userName.trim()
 

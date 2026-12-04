@@ -20,6 +20,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -27,6 +28,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 
 object AvatarEditorPanel {
 
@@ -69,13 +71,26 @@ object AvatarEditorPanel {
             )
         }
 
-        rootGlass.addView(TextView(ctx).apply {
-            text = "✦  Profile & Avatar Studio"
-            textSize = 15.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(primaryCol)
+        val headerRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, gapV)
-        })
+            val style = PanelSurfaceKit.resolveIconBadgeStyle("user", settings.accentColor)
+            val bSize = LayoutMetrics.dp(ctx, 26)
+            val gSize = LayoutMetrics.dp(ctx, 15)
+            addView(FrameLayout(ctx).apply {
+                background = PanelSurfaceKit.glassBadgeBg(ctx, style.primary, style.secondary, cornerRadiusDp = 7f)
+                addView(VectorGlyphDesign(ctx, style.glyphKey, style.primary, style.secondary), FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER))
+            }, LinearLayout.LayoutParams(bSize, bSize).apply { rightMargin = gapH })
+            addView(TextView(ctx).apply {
+                text = "Profile & Avatar Studio"
+                textSize = 16.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(primaryCol)
+                Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
+            })
+        }
+        rootGlass.addView(headerRow)
 
         val contentRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -146,10 +161,12 @@ object AvatarEditorPanel {
 
         val nameInput = EditText(ctx).apply {
             isSingleLine = true
+            textSize = 13.5f
             hint = "Profile Name"
             setText(settings.userName)
             setTextColor(primaryCol)
             setHintTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(gapH, gapV, gapH, gapV)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
@@ -158,8 +175,8 @@ object AvatarEditorPanel {
 
         val controlRows = listOf(
             listOf(
-                CropBtnSpec("🖼  Choose Photo", 1.4f) { dialog.dismiss(); onPickPhoto() },
-                CropBtnSpec("✕ Remove", 1f) {
+                CropBtnSpec("Choose Photo", 1.4f) { dialog.dismiss(); onPickPhoto() },
+                CropBtnSpec("✕  Remove", 1f) {
                     rawBitmap?.let { if (!it.isRecycled) it.recycle() }
                     rawBitmap = null
                     zoom = 1.0f
@@ -176,9 +193,9 @@ object AvatarEditorPanel {
                 }
             ),
             listOf(
-                CropBtnSpec("🔍 +", 1f) { zoom = (zoom + 0.15f).coerceAtMost(2.8f); cropPreview.invalidate() },
-                CropBtnSpec("🔍 −", 1f) { zoom = (zoom - 0.15f).coerceAtLeast(1.0f); cropPreview.invalidate() },
-                CropBtnSpec("↺ Reset", 1f) { zoom = 1.0f; panX = 0f; panY = 0f; cropPreview.invalidate() }
+                CropBtnSpec("Zoom +", 1f) { zoom = (zoom + 0.15f).coerceAtMost(2.8f); cropPreview.invalidate() },
+                CropBtnSpec("Zoom −", 1f) { zoom = (zoom - 0.15f).coerceAtLeast(1.0f); cropPreview.invalidate() },
+                CropBtnSpec("Reset", 1f) { zoom = 1.0f; panX = 0f; panY = 0f; cropPreview.invalidate() }
             ),
             listOf(
                 CropBtnSpec("◀", 1f) { panX = (panX - 0.10f).coerceIn(-0.85f, 0.85f); cropPreview.invalidate() },
@@ -250,9 +267,10 @@ object AvatarEditorPanel {
             val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
             val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
             text = label
-            textSize = 10.5f
+            textSize = 12.0f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(if (highlight) activeCol else normalCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             gravity = Gravity.CENTER
             isFocusable = true
             isClickable = true

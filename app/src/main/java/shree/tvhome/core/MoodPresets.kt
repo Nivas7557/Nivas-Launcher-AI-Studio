@@ -183,7 +183,8 @@ object MoodPresets {
 
                 canvas.drawRoundRect(rect, cornerR, cornerR, rimPaint)
                 if (overlayTitle.isNotEmpty()) {
-                    labelPaint.textSize = LayoutMetrics.dpF(context, 8f)
+                    labelPaint.textSize = LayoutMetrics.dpF(context, 10.5f)
+                    labelPaint.setShadowLayer(LayoutMetrics.dpF(context, 2f), 0f, LayoutMetrics.dpF(context, 0.8f), Color.argb(175, 0, 0, 0))
                     val ty = (h * 0.42f) - ((labelPaint.descent() + labelPaint.ascent()) / 2f)
                     canvas.drawText(overlayTitle, w / 2f, ty, labelPaint)
                 }

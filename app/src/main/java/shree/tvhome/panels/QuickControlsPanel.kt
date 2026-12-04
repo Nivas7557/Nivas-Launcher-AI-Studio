@@ -48,7 +48,7 @@ object QuickControlsPanel {
 
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 12, horizontal = true)
         val gapV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 4, maxDp = 10, horizontal = false)
-        val cardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.076f, minDp = 50, maxDp = 66, horizontal = false)
+        val cardH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.082f, minDp = 56, maxDp = 74, horizontal = false)
         val padH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.01f, minDp = 8, maxDp = 14, horizontal = true)
         val padV = LayoutMetrics.dynamicSpace(ctx, ratio = 0.008f, minDp = 5, maxDp = 10, horizontal = false)
 
@@ -87,7 +87,7 @@ object QuickControlsPanel {
                 val badgeSize = LayoutMetrics.dp(ctx, 26)
                 val glyphSize = LayoutMetrics.dp(ctx, 15)
                 val iconBadge = FrameLayout(ctx).apply {
-                    background = PanelSurfaceKit.glassBadgeBg(ctx, badgeStyle.primary, badgeStyle.secondary, cornerRadiusDp = 8f)
+                    background = PanelSurfaceKit.glassBadgeBg(ctx, badgeStyle.primary, badgeStyle.secondary, cornerRadiusDp = 7f)
                     addView(
                         VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary),
                         FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
@@ -95,14 +95,14 @@ object QuickControlsPanel {
                 }
                 val titleTv = TextView(ctx).apply {
                     text = tile.title
-                    textSize = 9.8f
+                    textSize = 11.6f
                     typeface = Typeface.DEFAULT_BOLD
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val subTv = TextView(ctx).apply {
                     text = tile.subtitle
-                    textSize = 8.0f
+                    textSize = 10.2f
                     isSingleLine = true
                     ellipsize = TextUtils.TruncateAt.END
                     setPadding(0, gapV / 5, 0, 0)
@@ -126,15 +126,16 @@ object QuickControlsPanel {
                 val syncTileColors = {
                     val active = card.hasFocus()
                     card.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, active, settings.tileColor)
-                    titleTv.setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
-                    val surfaceColors = Themes.getTheme(settings.tileColor).normalColors
-                    subTv.setTextColor(
-                        if (Themes.isLightSurface(surfaceColors)) {
-                            Themes.getAdaptiveTextColor(surfaceColors, secondary = true)
-                        } else {
-                            settings.accentColor
-                        }
+                    titleTv.setTextColor(
+                        if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
+                        else Themes.getPrimaryTextColor(settings.tileColor)
                     )
+                    subTv.setTextColor(
+                        if (active) Themes.getActiveGlassTextColor(settings.tileColor, secondary = true)
+                        else Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor)
+                    )
+                    Themes.applyCrispTextShadow(titleTv, settings.tileColor)
+                    Themes.applyCrispTextShadow(subTv, settings.tileColor)
                 }
                 syncTileColors()
                 settings.addStyleListener(syncTileColors)

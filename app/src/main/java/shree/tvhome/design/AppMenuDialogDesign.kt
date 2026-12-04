@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.Window
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -73,15 +74,17 @@ object AppMenuDialogDesign {
         val titleCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(ctx).apply {
             text = label
-            textSize = 15f
+            textSize = 16.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         })
         titleCol.addView(TextView(ctx).apply {
             text = pkg
-            textSize = 10f
+            textSize = 11.5f
             typeface = Typeface.MONOSPACE
             setTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         })
         header.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(header)
@@ -90,7 +93,7 @@ object AppMenuDialogDesign {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        fun makeActionCard(icon: String, title: String, sub: String, tint: Int, onClick: () -> Unit): LinearLayout {
+        fun makeActionCard(icon: String, title: String, sub: String, tint: Int, flipX: Boolean = false, onClick: () -> Unit): LinearLayout {
             return LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -99,23 +102,29 @@ object AppMenuDialogDesign {
                 val cPadH = LayoutMetrics.dynamicSpace(ctx, 0.012f, 10, 16, true)
                 val cPadV = LayoutMetrics.dynamicSpace(ctx, 0.009f, 7, 12, false)
                 setPadding(cPadH, cPadV, cPadH, cPadV)
-                val badge = TextView(ctx).apply {
-                    text = icon
-                    textSize = 14f
-                    gravity = Gravity.CENTER
-                    setTextColor(tint)
-                    background = PanelSurfaceKit.glassBadgeBg(ctx, tint, tint, cornerRadiusDp = 999f, isOval = true)
+                val resolved = PanelSurfaceKit.resolveIconBadgeStyle(icon, tint)
+                val gSize = LayoutMetrics.dp(ctx, 18)
+                val badge = FrameLayout(ctx).apply {
+                    background = PanelSurfaceKit.glassBadgeBg(ctx, tint, resolved.secondary, cornerRadiusDp = 8f)
+                    addView(
+                        VectorGlyphDesign(ctx, resolved.glyphKey, Themes.getContrastHighlightTextColor(settings.tileColor, tint), resolved.secondary).apply {
+                            if (flipX) rotation = 180f
+                        },
+                        FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER)
+                    )
                 }
                 val titleTv = TextView(ctx).apply {
                     text = title
-                    textSize = 12.5f
+                    textSize = 13.8f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(primaryCol)
+                    Themes.applyCrispTextShadow(this, settings.tileColor)
                 }
                 val subTv = TextView(ctx).apply {
                     text = sub
-                    textSize = 10f
+                    textSize = 11.5f
                     setTextColor(secondaryCol)
+                    Themes.applyCrispTextShadow(this, settings.tileColor)
                 }
                 val syncCardBg = {
                     val focused = hasFocus()
@@ -139,7 +148,7 @@ object AppMenuDialogDesign {
                     syncCardBg()
                 }
                 setOnClickListener { onClick() }
-                val bSize = LayoutMetrics.dp(ctx, 34)
+                val bSize = LayoutMetrics.dp(ctx, 36)
                 addView(badge, LinearLayout.LayoutParams(bSize, bSize).apply { rightMargin = cPadH })
                 val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
                 col.addView(titleTv)
@@ -148,7 +157,7 @@ object AppMenuDialogDesign {
             }
         }
         actionList.addView(
-            makeActionCard("▶", "Open App", "Launch on TV screen", settings.accentColor) {
+            makeActionCard("play", "Open App", "Launch on TV screen", settings.accentColor) {
                 dialog.dismiss()
                 onLaunch()
             },
@@ -157,10 +166,10 @@ object AppMenuDialogDesign {
         if (!isHiddenMode) {
             actionList.addView(
                 makeActionCard(
-                    "★",
+                    "sparkle",
                     if (isFav) "Remove from Favorites" else "Add to Favorites",
                     if (isFav) "Unpin from top favorites ribbon" else "Pin to top favorites ribbon",
-                    Color.rgb(251, 191, 36)
+                    Color.rgb(235, 196, 108)
                 ) {
                     dialog.dismiss()
                     onToggleFav()
@@ -171,7 +180,7 @@ object AppMenuDialogDesign {
                 val orderRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
                 if (canMoveLeft) {
                     orderRow.addView(
-                        makeActionCard("◀", "Move Left", "Reorder earlier", Color.rgb(56, 189, 248)) {
+                        makeActionCard("back", "Move Left", "Reorder earlier", Color.rgb(112, 198, 248)) {
                             dialog.dismiss()
                             onMoveFav(-1)
                         },
@@ -180,7 +189,7 @@ object AppMenuDialogDesign {
                 }
                 if (canMoveRight) {
                     orderRow.addView(
-                        makeActionCard("▶", "Move Right", "Reorder later", Color.rgb(56, 189, 248)) {
+                        makeActionCard("back", "Move Right", "Reorder later", Color.rgb(112, 198, 248), flipX = true) {
                             dialog.dismiss()
                             onMoveFav(1)
                         },
@@ -191,7 +200,7 @@ object AppMenuDialogDesign {
             }
         }
         actionList.addView(
-            makeActionCard("ℹ", "App Info", "Version, package specs & system details", Color.rgb(56, 189, 248)) {
+            makeActionCard("info", "App Info", "Version, package specs & system details", Color.rgb(122, 202, 248)) {
                 actionList.visibility = View.GONE
                 infoSheet.visibility = View.VISIBLE
             },
@@ -199,10 +208,10 @@ object AppMenuDialogDesign {
         )
         actionList.addView(
             makeActionCard(
-                "👁",
+                "eye",
                 if (isHiddenMode) "Unhide to Home" else "Hide from Home",
                 if (isHiddenMode) "Restore app back to launcher shelves" else "Hide app from launcher shelves",
-                if (isHiddenMode) Color.rgb(46, 232, 138) else Color.rgb(175, 195, 235)
+                if (isHiddenMode) Color.rgb(92, 224, 168) else Color.rgb(175, 195, 235)
             ) {
                 dialog.dismiss()
                 onHideOrUnhide()
@@ -213,8 +222,9 @@ object AppMenuDialogDesign {
         val verName = pkgInfo?.versionName ?: "1.0"
         infoSheet.addView(TextView(ctx).apply {
             text = "Version: $verName\nPackage: $pkg\nStorage & App Management"
-            textSize = 11f
+            textSize = 12.4f
             setTextColor(primaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(padH / 2, padV / 2, padH / 2, padV / 2)
             background = PanelSurfaceKit.glassCardBg(
                 ctx = ctx,
@@ -225,7 +235,7 @@ object AppMenuDialogDesign {
             )
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap })
         infoSheet.addView(
-            makeActionCard("🚫", "Disable / App Settings", "Manage permissions, storage or disable", Color.rgb(255, 185, 85)) {
+            makeActionCard("gear", "Disable / App Settings", "Manage permissions, storage or disable", Color.rgb(235, 188, 108)) {
                 dialog.dismiss()
                 try {
                     ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -236,7 +246,7 @@ object AppMenuDialogDesign {
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap }
         )
         infoSheet.addView(
-            makeActionCard("🗑", "Uninstall App", "Remove application from TV", Color.rgb(255, 95, 105)) {
+            makeActionCard("power", "Uninstall App", "Remove application from TV", Color.rgb(245, 118, 128)) {
                 dialog.dismiss()
                 try {
                     val delIntent = Intent(Intent.ACTION_DELETE, Uri.fromParts("package", pkg, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -246,7 +256,7 @@ object AppMenuDialogDesign {
             LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = gap }
         )
         infoSheet.addView(
-            makeActionCard("‹", "Back to Actions", "Return to app actions", settings.accentColor) {
+            makeActionCard("back", "Back to Actions", "Return to app actions", settings.accentColor) {
                 infoSheet.visibility = View.GONE
                 actionList.visibility = View.VISIBLE
             },

@@ -96,9 +96,10 @@ class HomeScreen(
         hiddenCount = hiddenHeader.findViewWithTag("count_tv")
         val closeHiddenBtn = TextView(context).apply {
             text = "Done ✕"
-            textSize = 10f
+            textSize = 11.6f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Themes.getPrimaryTextColor(settings.tileColor))
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             isFocusable = true
             isClickable = true
             val bPadH = LayoutMetrics.dynamicSpace(context, ratio = 0.010f, minDp = 10, maxDp = 16, horizontal = true)
@@ -109,6 +110,7 @@ class HomeScreen(
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.06f, 4f)
                 v.background = PanelSurfaceKit.glassPillBg(context, settings.accentColor, f, settings.tileColor)
                 setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else Themes.getPrimaryTextColor(settings.tileColor))
+                Themes.applyCrispTextShadow(this, settings.tileColor)
             }
             setOnClickListener { closeHiddenRibbon() }
         }

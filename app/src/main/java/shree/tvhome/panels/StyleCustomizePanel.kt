@@ -67,8 +67,8 @@ object StyleCustomizePanel {
         val bodyBudgetH = (screenH * 0.70f).roundToInt().coerceAtLeast(LayoutMetrics.dp(ctx, 300))
         val gapH = LayoutMetrics.dynamicSpace(ctx, ratio = 0.007f, minDp = 5, maxDp = 9, horizontal = true)
         val gapV = (bodyBudgetH * 0.012f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 4), LayoutMetrics.dp(ctx, 7))
-        val tileH = (bodyBudgetH * 0.108f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 40), LayoutMetrics.dp(ctx, 54))
-        val optH = (bodyBudgetH * 0.082f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 30), LayoutMetrics.dp(ctx, 38))
+        val tileH = (bodyBudgetH * 0.118f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 46), LayoutMetrics.dp(ctx, 60))
+        val optH = (bodyBudgetH * 0.092f).roundToInt().coerceIn(LayoutMetrics.dp(ctx, 34), LayoutMetrics.dp(ctx, 42))
 
         var baseline = settings.captureVisualSnapshot()
 
@@ -678,28 +678,28 @@ object StyleCustomizePanel {
     }
 
     private fun resolveStudioBadge(icon: String, accent: Int): PanelSurfaceKit.IconBadgeStyle = when (icon) {
-        "mood" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(198, 118, 255), Color.rgb(72, 224, 248))
-        "image" -> PanelSurfaceKit.IconBadgeStyle("image", Color.rgb(68, 232, 188), Color.rgb(88, 172, 255))
-        "palette" -> PanelSurfaceKit.IconBadgeStyle("palette", Color.rgb(182, 128, 255), Color.rgb(255, 138, 198))
-        "accent" -> PanelSurfaceKit.IconBadgeStyle("sun", Color.rgb(255, 118, 162), Color.rgb(255, 212, 88))
-        "size" -> PanelSurfaceKit.IconBadgeStyle("grid", Color.rgb(72, 218, 255), Color.rgb(112, 245, 192))
-        "shapes" -> PanelSurfaceKit.IconBadgeStyle("shapes", Color.rgb(255, 132, 188), Color.rgb(172, 98, 255))
-        "tag" -> PanelSurfaceKit.IconBadgeStyle("tag", Color.rgb(255, 198, 72), Color.rgb(255, 112, 122))
-        "panel" -> PanelSurfaceKit.IconBadgeStyle("panel", Color.rgb(188, 128, 255), Color.rgb(92, 198, 255))
-        "focus_cell" -> PanelSurfaceKit.IconBadgeStyle("tv", Color.rgb(72, 224, 245), Color.rgb(168, 128, 255))
-        "path" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(112, 245, 192), Color.rgb(72, 196, 255))
-        "clock" -> PanelSurfaceKit.IconBadgeStyle("clock", Color.rgb(188, 128, 255), Color.rgb(255, 118, 182))
-        "bolt" -> PanelSurfaceKit.IconBadgeStyle("bolt", Color.rgb(92, 238, 198), Color.rgb(78, 168, 255))
-        "user" -> PanelSurfaceKit.IconBadgeStyle("user", Color.rgb(78, 212, 255), Color.rgb(162, 128, 255))
-        "sparkle" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(255, 206, 72), Color.rgb(255, 118, 152))
-        "eye" -> PanelSurfaceKit.IconBadgeStyle("eye", Color.rgb(255, 112, 168), Color.rgb(255, 182, 88))
+        "mood" -> PanelSurfaceKit.IconBadgeStyle("sparkle", Color.rgb(220, 234, 255), Color.rgb(124, 198, 248))
+        "image" -> PanelSurfaceKit.IconBadgeStyle("image", Color.rgb(152, 214, 252), Color.rgb(198, 182, 248))
+        "palette" -> PanelSurfaceKit.IconBadgeStyle("palette", Color.rgb(198, 182, 248), Color.rgb(236, 178, 206))
+        "accent" -> PanelSurfaceKit.IconBadgeStyle("sun", Color.rgb(235, 204, 128), Color.rgb(154, 198, 245))
+        "size" -> PanelSurfaceKit.IconBadgeStyle("grid", Color.rgb(138, 218, 248), Color.rgb(128, 224, 198))
+        "shapes" -> PanelSurfaceKit.IconBadgeStyle("shapes", Color.rgb(218, 192, 248), Color.rgb(148, 188, 245))
+        "tag" -> PanelSurfaceKit.IconBadgeStyle("tag", Color.rgb(242, 208, 132), Color.rgb(218, 172, 146))
+        "panel" -> PanelSurfaceKit.IconBadgeStyle("panel", Color.rgb(188, 208, 248), Color.rgb(128, 198, 248))
+        "focus_cell" -> PanelSurfaceKit.IconBadgeStyle("tv", Color.rgb(188, 214, 248), Color.rgb(128, 178, 245))
+        "path" -> PanelSurfaceKit.IconBadgeStyle("path", Color.rgb(138, 224, 192), Color.rgb(134, 196, 248))
+        "clock" -> PanelSurfaceKit.IconBadgeStyle("clock", Color.rgb(206, 222, 248), Color.rgb(148, 188, 245))
+        "bolt" -> PanelSurfaceKit.IconBadgeStyle("bolt", Color.rgb(245, 208, 124), Color.rgb(138, 202, 255))
+        "user" -> PanelSurfaceKit.IconBadgeStyle("user", Color.rgb(152, 214, 252), Color.rgb(182, 186, 248))
+        "sparkle" -> PanelSurfaceKit.IconBadgeStyle("sun", Color.rgb(235, 204, 128), Color.rgb(218, 232, 255))
+        "eye" -> PanelSurfaceKit.IconBadgeStyle("eye", Color.rgb(232, 178, 192), Color.rgb(235, 204, 128))
         else -> PanelSurfaceKit.resolveIconBadgeStyle(icon, accent)
     }
 
     private fun makeBadgeView(ctx: Context, style: PanelSurfaceKit.IconBadgeStyle, glyphDp: Int = 13): FrameLayout {
         val gSize = LayoutMetrics.dp(ctx, glyphDp)
         return FrameLayout(ctx).apply {
-            background = PanelSurfaceKit.glassBadgeBg(ctx, style.primary, style.secondary, cornerRadiusDp = 8f)
+            background = PanelSurfaceKit.glassBadgeBg(ctx, style.primary, style.secondary, cornerRadiusDp = 7f)
             addView(
                 VectorGlyphDesign(ctx, style.glyphKey, style.primary, style.secondary),
                 FrameLayout.LayoutParams(gSize, gSize, Gravity.CENTER)
@@ -731,28 +731,30 @@ object StyleCustomizePanel {
 
         val valPill = TextView(ctx).apply {
             text = getValueLabel()
-            textSize = 7.6f
+            textSize = 9.8f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1), LayoutMetrics.dp(ctx, 5), LayoutMetrics.dp(ctx, 1))
+            setPadding(LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 2), LayoutMetrics.dp(ctx, 6), LayoutMetrics.dp(ctx, 2))
+        }
+        val valPillWrap = FrameLayout(ctx).apply {
+            addView(valPill, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
         }
         val arrowTv = TextView(ctx).apply {
             tag = "card_arrow"
             text = if (isExpandable) "▾" else "›"
-            textSize = if (isExpandable) 10f else 11.5f
+            textSize = if (isExpandable) 12f else 13.5f
             typeface = Typeface.DEFAULT_BOLD
         }
 
         val topRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(badgeView, LinearLayout.LayoutParams(LayoutMetrics.dp(ctx, 20), LayoutMetrics.dp(ctx, 20)).apply {
-                rightMargin = LayoutMetrics.dp(ctx, 4)
+            addView(badgeView, LinearLayout.LayoutParams(LayoutMetrics.dp(ctx, 21), LayoutMetrics.dp(ctx, 21)).apply {
+                rightMargin = LayoutMetrics.dp(ctx, 5)
             })
-            addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(valPill, LinearLayout.LayoutParams(-2, -2).apply {
+            addView(valPillWrap, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 rightMargin = LayoutMetrics.dp(ctx, 4)
             })
             addView(arrowTv, LinearLayout.LayoutParams(-2, -2))
@@ -760,7 +762,7 @@ object StyleCustomizePanel {
 
         val titleTv = TextView(ctx).apply {
             text = title
-            textSize = 9.4f
+            textSize = 11.6f
             typeface = Typeface.DEFAULT_BOLD
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
@@ -769,21 +771,19 @@ object StyleCustomizePanel {
         val syncVisuals = {
             val focused = hasFocus()
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, focused, settings.tileColor)
-            val surfaceColors = Themes.getTheme(settings.tileColor).normalColors
-            val isLight = Themes.isLightSurface(surfaceColors)
             titleTv.setTextColor(
                 if (focused) Themes.getActiveGlassTextColor(settings.tileColor)
                 else Themes.getPrimaryTextColor(settings.tileColor)
             )
             valPill.text = getValueLabel()
-            val accentCol = if (isLight) Themes.getAdaptiveTextColor(surfaceColors, true) else badgeStyle.primary
+            val accentCol = Themes.getContrastHighlightTextColor(settings.tileColor, badgeStyle.primary)
             val activeTextCol = Themes.getActiveGlassTextColor(settings.tileColor)
             valPill.setTextColor(if (focused) activeTextCol else accentCol)
             valPill.background = PanelSurfaceKit.crystalGlassBg(
                 ctx = ctx,
                 fillColors = intArrayOf(
-                    LayoutMetrics.withAlpha(badgeStyle.primary, if (focused) 86 else 42),
-                    LayoutMetrics.withAlpha(badgeStyle.secondary, if (focused) 48 else 22)
+                    LayoutMetrics.withAlpha(badgeStyle.primary, if (focused) 88 else 46),
+                    LayoutMetrics.withAlpha(badgeStyle.secondary, if (focused) 50 else 24)
                 ),
                 accent = badgeStyle.primary,
                 focused = focused,
@@ -793,6 +793,9 @@ object StyleCustomizePanel {
                 diagonalSheenAlpha = 12
             )
             arrowTv.setTextColor(if (focused) activeTextCol else accentCol)
+            Themes.applyCrispTextShadow(titleTv, settings.tileColor)
+            Themes.applyCrispTextShadow(valPill, settings.tileColor)
+            Themes.applyCrispTextShadow(arrowTv, settings.tileColor)
         }
         syncVisuals()
         syncRegistry.add(syncVisuals)
@@ -836,16 +839,18 @@ object StyleCustomizePanel {
 
         box.addView(TextView(ctx).apply {
             text = "Greeting & Font Studio"
-            textSize = 15f
+            textSize = 16.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
             setPadding(0, 0, 0, gap)
         })
 
         val previewTv = TextView(ctx).apply {
-            textSize = 13f
+            textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Themes.getActiveGlassTextColor(settings.tileColor))
+            Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
             setPadding(padH, padV / 2, padH, padV / 2)
             background = PanelSurfaceKit.glassPillBg(ctx, settings.accentColor, focused = true, themeKey = settings.tileColor)
         }
@@ -853,10 +858,12 @@ object StyleCustomizePanel {
 
         val input = EditText(ctx).apply {
             isSingleLine = true
+            textSize = 13.5f
             hint = "Custom prefix (e.g. Namaste, Welcome)"
             setText(settings.greetingPhrase)
             setTextColor(primaryCol)
             setHintTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(padH / 2, padV / 2, padH / 2, padV / 2)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
             background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
@@ -865,10 +872,10 @@ object StyleCustomizePanel {
         val updateLivePreview = {
             val name = settings.userName.ifBlank { "TV" }
             val textOut = when (selectedStyle) {
-                "minimal" -> "☀️  $name"
-                "welcome" -> "✨  Welcome Back, $name"
-                "custom" -> "🌙  ${input.text.toString().trim().ifBlank { "Hello" }}, $name"
-                else -> "☀️  Good Morning, $name"
+                "minimal" -> name
+                "welcome" -> "Welcome Back, $name"
+                "custom" -> "${input.text.toString().trim().ifBlank { "Hello" }}, $name"
+                else -> "Good Morning, $name"
             }
             val fSpec = Themes.GREETING_FONTS.find { it.key == selectedFont } ?: Themes.GREETING_FONTS.first()
             previewTv.typeface = Typeface.create(fSpec.family, Typeface.BOLD)
@@ -885,11 +892,12 @@ object StyleCustomizePanel {
         Themes.GREETING_STYLES.forEachIndexed { idx, spec ->
             val chip = TextView(ctx).apply {
                 text = spec.label
-                textSize = 9.5f
+                textSize = 11.5f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 isFocusable = true; isClickable = true
                 setPadding(chipPadH, chipPadV, chipPadH, chipPadV)
+                Themes.applyCrispTextShadow(this, settings.tileColor)
                 setOnClickListener {
                     selectedStyle = spec.key
                     styleViews.forEachIndexed { i, v ->
@@ -918,11 +926,12 @@ object StyleCustomizePanel {
         Themes.GREETING_FONTS.forEachIndexed { idx, fSpec ->
             val chip = TextView(ctx).apply {
                 text = fSpec.label
-                textSize = 10f
+                textSize = 11.5f
                 typeface = Typeface.create(fSpec.family, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 isFocusable = true; isClickable = true
                 setPadding(chipPadH, chipPadV, chipPadH, chipPadV)
+                Themes.applyCrispTextShadow(this, settings.tileColor)
                 setOnClickListener {
                     selectedFont = fSpec.key
                     fontViews.forEachIndexed { i, v ->
@@ -975,9 +984,10 @@ object StyleCustomizePanel {
         val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
         val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
         text = label
-        textSize = 10.5f
+        textSize = 12.2f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(if (highlight) activeCol else normalCol)
+        Themes.applyCrispTextShadow(this, settings.tileColor)
         gravity = Gravity.CENTER
         isFocusable = true
         isClickable = true

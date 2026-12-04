@@ -29,6 +29,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -37,6 +38,7 @@ import shree.tvhome.core.AppSettings
 import shree.tvhome.core.DeviceSpecs
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 import java.util.concurrent.Executors
 
 object WifiPanel {
@@ -46,6 +48,8 @@ object WifiPanel {
 
     private class WifiRowHolder(
         val root: LinearLayout,
+        val badgeView: FrameLayout,
+        val glyphView: VectorGlyphDesign,
         val nameTv: TextView,
         val metaTv: TextView,
         val arrowTv: TextView,
@@ -83,20 +87,26 @@ object WifiPanel {
         val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
         val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
 
+        val okGreen = Color.rgb(120, 245, 175)
+        val warnAmber = Color.rgb(255, 178, 92)
+        val okGreenContrast = Themes.getContrastHighlightTextColor(settings.tileColor, okGreen)
+
         val titleTv = TextView(ctx).apply {
             text = initialSnap.transportLabel
-            textSize = 12f
+            textSize = 13.8f
             typeface = Typeface.DEFAULT_BOLD
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(if (initialSnap.connected) activeCol else primaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         }
         val subTv = TextView(ctx).apply {
             text = formatStatusSubtitle(initialSnap, initialWifiOn)
-            textSize = 9.5f
+            textSize = 11.2f
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
-            setTextColor(if (initialSnap.connected) Color.rgb(120, 245, 175) else secondaryCol)
+            setTextColor(if (initialSnap.connected) okGreenContrast else secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         }
         infoCol.addView(titleTv)
         infoCol.addView(subTv)
@@ -104,10 +114,11 @@ object WifiPanel {
 
         val togglePill = TextView(ctx).apply {
             text = if (initialWifiOn) "ON" else if (initialSnap.isEthernet) "LAN" else "OFF"
-            textSize = 10f
+            textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
             val isOn = initialWifiOn || initialSnap.isEthernet
             setTextColor(if (isOn) Color.WHITE else primaryCol)
+            if (isOn) Themes.applyImageTextShadow(this) else Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(dp(ctx, 12), dp(ctx, 5), dp(ctx, 12), dp(ctx, 5))
             background = if (isOn) {
                 PanelSurfaceKit.crystalGlassBg(
@@ -132,7 +143,7 @@ object WifiPanel {
             clipToPadding = false
         }
         lateinit var renderDynamicWifiContent: () -> Unit
-        val refreshBtn = makeGlassBtn(ctx, settings, "🔄  Refresh Scan") {
+        val refreshBtn = makeGlassBtn(ctx, settings, "Refresh Scan", "refresh") {
             val started = try { wm?.startScan() == true } catch (_: Exception) { false }
             renderDynamicWifiContent()
             Toast.makeText(
@@ -141,21 +152,28 @@ object WifiPanel {
                 Toast.LENGTH_SHORT
             ).show()
         }
-        btnRow.addView(refreshBtn, LinearLayout.LayoutParams(0, dp(ctx, 38), 1f).apply {
+        btnRow.addView(refreshBtn, LinearLayout.LayoutParams(0, dp(ctx, 42), 1f).apply {
             rightMargin = dp(ctx, 6)
         })
-        val osPanelBtn = makeGlassBtn(ctx, settings, "⚙  System Wi-Fi") {
+        val osPanelBtn = makeGlassBtn(ctx, settings, "System Wi-Fi", "gear") {
             openNativeWifiPanel(ctx)
         }
-        btnRow.addView(osPanelBtn, LinearLayout.LayoutParams(0, dp(ctx, 38), 1f))
+        btnRow.addView(osPanelBtn, LinearLayout.LayoutParams(0, dp(ctx, 42), 1f))
         panel.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 10) })
 
         // Persistent metric card updated in-place.
-        val speedValTv = TextView(ctx).apply { textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(primaryCol) }
-        val ipValTv = TextView(ctx).apply {
-            textSize = 11f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setTextColor(primaryCol)
+        val speedValTv = TextView(ctx).apply {
+            textSize = 12.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(primaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         }
-        val pingValTv = TextView(ctx).apply { textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.rgb(120, 245, 175)) }
+        val ipValTv = TextView(ctx).apply {
+            textSize = 12.5f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setTextColor(primaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
+        }
+        val pingValTv = TextView(ctx).apply {
+            textSize = 12.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(okGreenContrast)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
+        }
         val metricCard = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8))
@@ -163,17 +181,26 @@ object WifiPanel {
             visibility = View.GONE
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply { text = "LINK SPEED"; textSize = 8f; setTextColor(secondaryCol) })
+                addView(TextView(ctx).apply {
+                    text = "LINK SPEED"; textSize = 9.8f; setTextColor(secondaryCol)
+                    Themes.applyCrispTextShadow(this, settings.tileColor)
+                })
                 addView(speedValTv)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply { text = "IP ADDRESS"; textSize = 8f; setTextColor(secondaryCol) })
+                addView(TextView(ctx).apply {
+                    text = "IP ADDRESS"; textSize = 9.8f; setTextColor(secondaryCol)
+                    Themes.applyCrispTextShadow(this, settings.tileColor)
+                })
                 addView(ipValTv)
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply { text = "GATEWAY PING"; textSize = 8f; setTextColor(secondaryCol) })
+                addView(TextView(ctx).apply {
+                    text = "GATEWAY PING"; textSize = 9.8f; setTextColor(secondaryCol)
+                    Themes.applyCrispTextShadow(this, settings.tileColor)
+                })
                 addView(pingValTv)
             }, LinearLayout.LayoutParams(0, -2, 0.85f))
         }
@@ -181,23 +208,22 @@ object WifiPanel {
 
         panel.addView(TextView(ctx).apply {
             text = "NEARBY WI-FI NETWORKS"
-            textSize = 9f
+            textSize = 11.2f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(
-                if (Themes.isLightSurface(Themes.getTheme(settings.tileColor).normalColors)) primaryCol
-                else settings.accentColor
-            )
+            setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor))
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             letterSpacing = 0.08f
         }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(ctx, 6) })
 
-        val permBtn = makeGlassBtn(ctx, settings, "📍  Allow Location to Scan Wi-Fi") {
+        val permBtn = makeGlassBtn(ctx, settings, "Allow Location to Scan Wi-Fi", "pin") {
             (ctx as? Activity)?.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), REQ_WIFI_LOCATION)
         }.apply { visibility = View.GONE }
-        panel.addView(permBtn, LinearLayout.LayoutParams(-1, dp(ctx, 40)).apply { bottomMargin = dp(ctx, 8) })
+        panel.addView(permBtn, LinearLayout.LayoutParams(-1, dp(ctx, 44)).apply { bottomMargin = dp(ctx, 8) })
 
         val emptyHintTv = TextView(ctx).apply {
-            textSize = 9.5f
+            textSize = 11.2f
             setTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(dp(ctx, 4), dp(ctx, 8), dp(ctx, 4), dp(ctx, 8))
             visibility = View.GONE
         }
@@ -225,7 +251,7 @@ object WifiPanel {
             }
             titleTv.setTextColor(if (snap.connected || statusCard.hasFocus()) activeCol else primaryCol)
             subTv.text = formatStatusSubtitle(snap, curWifiOn)
-            subTv.setTextColor(if (snap.connected) Color.rgb(120, 245, 175) else secondaryCol)
+            subTv.setTextColor(if (snap.connected) Themes.getContrastHighlightTextColor(settings.tileColor, okGreen) else secondaryCol)
             togglePill.text = when {
                 curWifiOn -> "ON"
                 snap.isEthernet -> "LAN"
@@ -233,6 +259,7 @@ object WifiPanel {
             }
             val isOn = curWifiOn || snap.isEthernet
             togglePill.setTextColor(if (isOn) Color.WHITE else primaryCol)
+            if (isOn) Themes.applyImageTextShadow(togglePill) else Themes.applyCrispTextShadow(togglePill, settings.tileColor)
             togglePill.background = if (isOn) {
                 PanelSurfaceKit.crystalGlassBg(
                     ctx = ctx,
@@ -267,10 +294,15 @@ object WifiPanel {
                             if (!pingValTv.isAttachedToWindow) return@post
                             if (ms != null) {
                                 pingValTv.text = "${ms}ms"
-                                pingValTv.setTextColor(Color.rgb(120, 245, 175))
+                                pingValTv.setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, okGreen))
                             } else {
                                 pingValTv.text = if (snap.isValidated) "Online" else "No Route"
-                                pingValTv.setTextColor(if (snap.isValidated) Color.rgb(120, 245, 175) else Color.rgb(255, 178, 92))
+                                pingValTv.setTextColor(
+                                    Themes.getContrastHighlightTextColor(
+                                        settings.tileColor,
+                                        if (snap.isValidated) okGreen else warnAmber
+                                    )
+                                )
                             }
                         }
                     }
@@ -322,36 +354,60 @@ object WifiPanel {
                         else -> ""
                     }
                     val signalBars = WifiManager.calculateSignalLevel(scan.level, 4)
-                    val prefixGlyph = if (isCurrent) "✓" else if (isSecured) "🔒" else "📶"
                     val metaStr = buildString {
+                        if (isCurrent) append("Connected • ")
                         if (bandLabel.isNotEmpty()) append(bandLabel).append(" • ")
+                        if (isSecured) append("Secured • ")
                         append("${signalBars + 1}/4")
                     }
+                    val badgePrimary = when {
+                        isCurrent -> okGreen
+                        isSecured -> Color.rgb(235, 204, 128)
+                        else -> Color.rgb(122, 214, 248)
+                    }
+                    val badgeSecondary = if (isCurrent) Color.rgb(148, 224, 245) else Color.rgb(154, 198, 245)
 
                     var holder = rowPool[scan.SSID]
                     if (holder == null) {
+                        val badgeSize = dp(ctx, 26)
+                        val glyphSize = dp(ctx, 15)
+                        val glyphView = VectorGlyphDesign(ctx, "wifi", badgePrimary, badgeSecondary)
+                        val badgeView = FrameLayout(ctx).apply {
+                            background = PanelSurfaceKit.glassBadgeBg(ctx, badgePrimary, badgeSecondary, cornerRadiusDp = 7f)
+                            addView(glyphView, FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER))
+                        }
                         val nameTv = TextView(ctx).apply {
-                            textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
+                            textSize = 12.4f; typeface = Typeface.DEFAULT_BOLD; isSingleLine = true; ellipsize = TextUtils.TruncateAt.END
+                            Themes.applyCrispTextShadow(this, settings.tileColor)
                         }
                         val metaTv = TextView(ctx).apply {
-                            textSize = 8.5f; typeface = Typeface.DEFAULT_BOLD; setPadding(dp(ctx, 6), 0, dp(ctx, 6), 0)
+                            textSize = 10.6f; typeface = Typeface.DEFAULT_BOLD; setPadding(dp(ctx, 6), 0, dp(ctx, 6), 0)
+                            Themes.applyCrispTextShadow(this, settings.tileColor)
                         }
-                        val arrowTv = TextView(ctx).apply { text = "›"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD }
+                        val arrowTv = TextView(ctx).apply {
+                            text = "›"; textSize = 16f; typeface = Typeface.DEFAULT_BOLD
+                            Themes.applyCrispTextShadow(this, settings.tileColor)
+                        }
                         val netRow = LinearLayout(ctx).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
-                            setPadding(dp(ctx, 12), dp(ctx, 9), dp(ctx, 12), dp(ctx, 9))
+                            setPadding(dp(ctx, 11), dp(ctx, 9), dp(ctx, 11), dp(ctx, 9))
                             isFocusable = true
+                            addView(badgeView, LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = dp(ctx, 9) })
                             addView(nameTv, LinearLayout.LayoutParams(0, -2, 1f))
                             addView(metaTv)
                             addView(arrowTv)
                         }
-                        holder = WifiRowHolder(netRow, nameTv, metaTv, arrowTv, scan.SSID, isCurrent, isSecured)
+                        holder = WifiRowHolder(netRow, badgeView, glyphView, nameTv, metaTv, arrowTv, scan.SSID, isCurrent, isSecured)
                         netRow.tag = holder
                         netRow.setOnFocusChangeListener { v, f ->
                             val h = v.tag as WifiRowHolder
                             AnimationController.animateFocus(v, f, settings.motionStyle, 1.03f, 7f)
-                            v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f || h.isCurrent, settings.tileColor)
+                            val rowActive = f || h.isCurrent
+                            v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, rowActive, settings.tileColor)
+                            h.nameTv.setTextColor(if (rowActive) activeCol else primaryCol)
+                            h.metaTv.setTextColor(if (rowActive) activeCol else secondaryCol)
+                            h.arrowTv.setTextColor(if (rowActive) activeCol else secondaryCol)
                         }
                         netRow.setOnClickListener { v ->
                             val h = v.tag as WifiRowHolder
@@ -362,11 +418,13 @@ object WifiPanel {
 
                     holder.isCurrent = isCurrent
                     holder.isSecured = isSecured
-                    holder.nameTv.text = "$prefixGlyph  ${scan.SSID}"
-                    holder.nameTv.setTextColor(if (isCurrent) activeCol else primaryCol)
+                    holder.glyphView.setIcon("wifi", badgePrimary, badgeSecondary)
+                    holder.badgeView.background = PanelSurfaceKit.glassBadgeBg(ctx, badgePrimary, badgeSecondary, cornerRadiusDp = 7f)
+                    holder.nameTv.text = if (isCurrent) "✓  ${scan.SSID}" else scan.SSID
+                    holder.nameTv.setTextColor(if (isCurrent || holder.root.hasFocus()) activeCol else primaryCol)
                     holder.metaTv.text = metaStr
-                    holder.metaTv.setTextColor(if (isCurrent) activeCol else secondaryCol)
-                    holder.arrowTv.setTextColor(if (isCurrent) activeCol else secondaryCol)
+                    holder.metaTv.setTextColor(if (isCurrent || holder.root.hasFocus()) activeCol else secondaryCol)
+                    holder.arrowTv.setTextColor(if (isCurrent || holder.root.hasFocus()) activeCol else secondaryCol)
                     holder.root.visibility = View.VISIBLE
                     holder.root.background = PanelSurfaceKit.glassCardBg(
                         ctx, settings.accentColor, holder.root.hasFocus() || isCurrent, settings.tileColor
@@ -512,19 +570,37 @@ object WifiPanel {
             )
         }
 
-        box.addView(TextView(ctx).apply {
-            text = "📶  Connect to $ssid"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(primaryCol)
+        val titleRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(ctx, 12))
-        })
+            val badgeStyle = PanelSurfaceKit.resolveIconBadgeStyle("wifi", settings.accentColor)
+            val badgeSize = dp(ctx, 26)
+            val glyphSize = dp(ctx, 15)
+            addView(FrameLayout(ctx).apply {
+                background = PanelSurfaceKit.glassBadgeBg(ctx, badgeStyle.primary, badgeStyle.secondary, cornerRadiusDp = 7f)
+                addView(
+                    VectorGlyphDesign(ctx, badgeStyle.glyphKey, badgeStyle.primary, badgeStyle.secondary),
+                    FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER)
+                )
+            }, LinearLayout.LayoutParams(badgeSize, badgeSize).apply { rightMargin = dp(ctx, 10) })
+            addView(TextView(ctx).apply {
+                text = "Connect to $ssid"
+                textSize = 16.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(primaryCol)
+                Themes.applyCrispTextShadow(this, settings.tileColor, strong = true)
+            })
+        }
+        box.addView(titleRow)
 
         val passInput = EditText(ctx).apply {
             isSingleLine = true
+            textSize = 13.5f
             hint = "Enter Wi-Fi Password"
             setTextColor(primaryCol)
             setHintTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             setPadding(dp(ctx, 12), dp(ctx, 10), dp(ctx, 12), dp(ctx, 10))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             background = PanelSurfaceKit.glassInputBg(ctx, settings.tileColor, settings.accentColor, cornerRadiusDp = 12f)
@@ -535,7 +611,7 @@ object WifiPanel {
         val btnRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         btnRow.addView(
             makeGlassBtn(ctx, settings, "Cancel") { dialog.dismiss() },
-            LinearLayout.LayoutParams(0, dp(ctx, 38), 1f).apply { rightMargin = dp(ctx, 8) }
+            LinearLayout.LayoutParams(0, dp(ctx, 42), 1f).apply { rightMargin = dp(ctx, 8) }
         )
 
         btnRow.addView(
@@ -543,7 +619,7 @@ object WifiPanel {
                 connectToNetwork(ctx, wm, ssid, passInput.text.toString())
                 dialog.dismiss()
             },
-            LinearLayout.LayoutParams(0, dp(ctx, 38), 1.2f)
+            LinearLayout.LayoutParams(0, dp(ctx, 42), 1.2f)
         )
 
         box.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(ctx, 14) })
@@ -580,21 +656,43 @@ object WifiPanel {
         Toast.makeText(ctx, "Connecting to $ssid...", Toast.LENGTH_SHORT).show()
     }
 
-    private fun makeGlassBtn(ctx: Context, settings: AppSettings, label: String, onClick: () -> Unit) = TextView(ctx).apply {
+    private fun makeGlassBtn(
+        ctx: Context,
+        settings: AppSettings,
+        label: String,
+        glyphKey: String? = null,
+        onClick: () -> Unit
+    ) = LinearLayout(ctx).apply {
         val normalCol = Themes.getPrimaryTextColor(settings.tileColor)
         val activeCol = Themes.getActiveGlassTextColor(settings.tileColor, secondary = false)
-        text = label
-        textSize = 9.5f
-        typeface = Typeface.DEFAULT_BOLD
-        setTextColor(normalCol)
+        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
+        setPadding(dp(ctx, 10), 0, dp(ctx, 10), 0)
         isFocusable = true
         isClickable = true
         background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
+        if (glyphKey != null) {
+            val style = PanelSurfaceKit.resolveIconBadgeStyle(glyphKey, settings.accentColor)
+            val gSize = dp(ctx, 15)
+            addView(
+                VectorGlyphDesign(ctx, style.glyphKey, style.primary, style.secondary),
+                LinearLayout.LayoutParams(gSize, gSize).apply { rightMargin = dp(ctx, 7) }
+            )
+        }
+        val tv = TextView(ctx).apply {
+            text = label
+            textSize = 11.8f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(normalCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        addView(tv)
         setOnFocusChangeListener { v, f ->
             AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
             v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
-            setTextColor(if (f) activeCol else normalCol)
+            tv.setTextColor(if (f) activeCol else normalCol)
         }
         setOnClickListener { onClick() }
     }

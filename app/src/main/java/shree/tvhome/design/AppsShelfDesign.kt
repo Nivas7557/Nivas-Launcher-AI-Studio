@@ -85,7 +85,7 @@ object AppsShelfDesign {
         val verticalEdgeGap = maxOf(dp(ctx, 18), (screenH * Themes.VERTICAL_EDGE_SAFE_RATIO).toInt())
         val topBarH = LayoutMetrics.dynamicSpace(ctx, Themes.HEADER_BAR_HEIGHT_RATIO, Themes.HEADER_BAR_MIN_DP, Themes.HEADER_BAR_MAX_DP, false)
         val bandGap = LayoutMetrics.dynamicSpace(ctx, Themes.SHELF_BAND_GAP_RATIO, 8, 16, false)
-        val headerChipApproxH = LayoutMetrics.dynamicSpace(ctx, 0.038f, 24, 34, false)
+        val headerChipApproxH = LayoutMetrics.dynamicSpace(ctx, 0.042f, 26, 38, false)
         val shelfPadV = LayoutMetrics.dynamicSpace(ctx, 0.012f, 10, 16, false) * 2
 
         val bodyContentH = (screenH - (verticalEdgeGap * 2) - topBarH - (bandGap * 2) - (headerChipApproxH * 2) - shelfPadV)
@@ -99,7 +99,7 @@ object AppsShelfDesign {
         }
         val allStageBudgetH = (bodyContentH - favBandBudgetH).coerceAtLeast(dp(ctx, 175))
 
-        val extraNameplateH = if (settings.nameplateMode == "hidden") 0 else LayoutMetrics.dynamicSpace(ctx, ratio = 0.025f, minDp = 18, maxDp = 24, horizontal = false)
+        val extraNameplateH = if (settings.nameplateMode == "hidden") 0 else LayoutMetrics.dynamicSpace(ctx, ratio = 0.030f, minDp = 22, maxDp = 29, horizontal = false)
         val idealBannerH = maxOf(dp(ctx, 42), (idealTileW * 9f / 16f).toInt())
         val idealTileH = idealBannerH + extraNameplateH
 
@@ -163,16 +163,16 @@ object AppsShelfDesign {
             val pV = dp(ctx, 5)
             setPadding(pH, pV, pH, pV)
 
-            val iconSize = dp(ctx, 15)
+            val iconSize = dp(ctx, 17)
             addView(
                 VectorGlyphDesign(ctx, glyphKey, iconPrimary, iconSecondary),
                 LinearLayout.LayoutParams(iconSize, iconSize).apply { rightMargin = dp(ctx, 8) }
             )
             val titleTv = TextView(ctx).apply {
                 text = cleanTitle
-                textSize = 11.2f
+                textSize = 12.8f
                 typeface = Typeface.DEFAULT_BOLD
-                letterSpacing = 0.08f
+                letterSpacing = 0.07f
                 isSingleLine = true
             }
             addView(titleTv, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(ctx, 10) })
@@ -181,7 +181,7 @@ object AppsShelfDesign {
             if (!isFavoritesRow && settings != null && onSortChanged != null) {
                 sortPill = TextView(ctx).apply {
                     text = if (settings.sortOrder == "za") "⇅  Z-A ORDER" else "⇅  A-Z ORDER"
-                    textSize = 10f
+                    textSize = 11.4f
                     typeface = Typeface.DEFAULT_BOLD
                     isSingleLine = true
                     maxLines = 1
@@ -191,10 +191,13 @@ object AppsShelfDesign {
                     setOnFocusChangeListener { v, f ->
                         LayoutMetrics.applyFocusSpring(v, f, 1.05f, 4f)
                         v.background = badgeBg(ctx, f, settings)
-                        (v as? TextView)?.setTextColor(
-                            if (f) Themes.getActiveGlassTextColor(settings.tileColor)
-                            else Themes.getPrimaryTextColor(settings.tileColor)
-                        )
+                        (v as? TextView)?.let { tv ->
+                            tv.setTextColor(
+                                if (f) Themes.getActiveGlassTextColor(settings.tileColor)
+                                else Themes.getPrimaryTextColor(settings.tileColor)
+                            )
+                            Themes.applyCrispTextShadow(tv, settings.tileColor)
+                        }
                     }
                     setOnClickListener {
                         settings.sortOrder = if (settings.sortOrder == "za") "az" else "za"
@@ -207,7 +210,7 @@ object AppsShelfDesign {
             val countTv = TextView(ctx).apply {
                 tag = "count_tv"
                 text = "0 Apps"
-                textSize = 10f
+                textSize = 11.4f
                 typeface = Typeface.DEFAULT_BOLD
                 setPadding(dp(ctx, 11), dp(ctx, 4), dp(ctx, 11), dp(ctx, 4))
                 background = badgeBg(ctx, false, settings)
@@ -219,11 +222,14 @@ object AppsShelfDesign {
                 val secondaryCol = Themes.getSecondaryTextColor(settings?.tileColor)
                 val sortFocused = sortPill?.hasFocus() == true
                 titleTv.setTextColor(primaryCol)
+                Themes.applyCrispTextShadow(titleTv, settings?.tileColor)
                 sortPill?.setTextColor(
                     if (sortFocused) Themes.getActiveGlassTextColor(settings?.tileColor) else primaryCol
                 )
+                sortPill?.let { Themes.applyCrispTextShadow(it, settings?.tileColor) }
                 sortPill?.background = badgeBg(ctx, sortFocused, settings)
                 countTv.setTextColor(secondaryCol)
+                Themes.applyCrispTextShadow(countTv, settings?.tileColor)
                 countTv.background = badgeBg(ctx, false, settings)
             }
             syncHeaderColors()
@@ -261,7 +267,7 @@ object AppsShelfDesign {
         val sizeSpec = Themes.getTileSizeSpec(settings.tileSize)
         val tileW = (geom.cellW * sizeSpec.hiddenScale).toInt()
         val bannerH = maxOf(dp(ctx, 44), (tileW * 9f / 16f).toInt())
-        val tileH = bannerH + dp(ctx, 26)
+        val tileH = bannerH + dp(ctx, 30)
         val sideMargin = maxOf(0, (geom.cellW - tileW) / 2)
         hiddenRow.setPadding(sideMargin, dp(ctx, 4), sideMargin, dp(ctx, 4))
 

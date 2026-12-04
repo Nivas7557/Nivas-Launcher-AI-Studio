@@ -349,20 +349,33 @@ object Themes {
         }
         return sum / colors.size
     }
+    private fun computeRelativeLuminance(color: Int): Float {
+        val r = Color.red(color) / 255f
+        val g = Color.green(color) / 255f
+        val b = Color.blue(color) / 255f
+        return 0.2126f * r + 0.7152f * g + 0.0722f * b
+    }
+    private fun blendRgb(c1: Int, c2: Int, ratio: Float, alpha: Int = 255): Int {
+        val t = ratio.coerceIn(0f, 1f)
+        val r = (Color.red(c1) + (Color.red(c2) - Color.red(c1)) * t).toInt()
+        val g = (Color.green(c1) + (Color.green(c2) - Color.green(c1)) * t).toInt()
+        val b = (Color.blue(c1) + (Color.blue(c2) - Color.blue(c1)) * t).toInt()
+        return Color.argb(alpha.coerceIn(0, 255), r, g, b)
+    }
     fun isLightSurface(colors: IntArray): Boolean = computeAverageLuminance(colors) > 0.45f
-    // Computes high-contrast text color dynamically based on surface luminance.
+    // Computes high-contrast primary & secondary text colors calibrated for 10-15ft TV legibility on translucent glass.
     fun getAdaptiveTextColor(colors: IntArray, secondary: Boolean = false): Int {
         val sample = colors.firstOrNull() ?: return Color.WHITE
         val hsv = FloatArray(3)
         Color.colorToHSV(sample, hsv)
         return if (isLightSurface(colors)) {
-            hsv.set(1, (hsv.get(1) * 0.85f).coerceIn(0.25f, 0.85f))
-            hsv.set(2, if (secondary) 0.32f else 0.14f)
-            Color.HSVToColor(if (secondary) 215 else 255, hsv)
+            hsv[1] = (hsv[1] * 0.78f).coerceIn(0.32f, 0.84f)
+            hsv[2] = if (secondary) 0.24f else 0.13f
+            Color.HSVToColor(if (secondary) 242 else 255, hsv)
         } else {
-            hsv.set(1, (hsv.get(1) * 0.12f).coerceIn(0f, 0.14f))
-            hsv.set(2, if (secondary) 0.88f else 0.99f)
-            Color.HSVToColor(if (secondary) 205 else 255, hsv)
+            hsv[1] = if (secondary) (hsv[1] * 0.08f).coerceIn(0f, 0.09f) else (hsv[1] * 0.04f).coerceIn(0f, 0.05f)
+            hsv[2] = if (secondary) 0.96f else 1.0f
+            Color.HSVToColor(if (secondary) 238 else 255, hsv)
         }
     }
     fun getPrimaryTextColor(themeKey: String?): Int =
@@ -375,8 +388,63 @@ object Themes {
         return if (isLightSurface(base)) {
             getAdaptiveTextColor(base, secondary = secondary)
         } else {
-            if (secondary) Color.argb(225, 232, 242, 255) else Color.WHITE
+            if (secondary) Color.argb(242, 238, 246, 255) else Color.WHITE
         }
+    }
+    // Computes a crystal-clear highlight/accent text color that never camouflages into matching theme hues on translucent glass.
+    fun getContrastHighlightTextColor(themeKey: String?, tintColor: Int): Int {
+        val theme = getTheme(themeKey)
+        val base = theme.normalColors
+        val sampleTheme = theme.focusedColors.firstOrNull() ?: base.firstOrNull() ?: tintColor
+        val tintHsv = FloatArray(3)
+        val themeHsv = FloatArray(3)
+        Color.colorToHSV(tintColor, tintHsv)
+        Color.colorToHSV(sampleTheme, themeHsv)
+
+        val hueDiff = kotlin.math.abs(tintHsv[0] - themeHsv[0]).let { minOf(it, 360f - it) }
+        val sameHueFamily = themeHsv[1] > 0.26f && hueDiff < 54f
+
+        return if (isLightSurface(base)) {
+            // Light Frosted Crystal glass: enforce deep saturated ink and shift away if hue matches pale ice blue (185..235 deg).
+            val targetHue = if (sameHueFamily) (themeHsv[0] + 150f) % 360f else tintHsv[0]
+            tintHsv[0] = targetHue
+            tintHsv[1] = tintHsv[1].coerceIn(0.68f, 0.94f)
+            // Keep yellow/lime extra dark so luminance never washes out on white frosted glass.
+            val maxV = if (targetHue in 40f..95f) 0.30f else 0.40f
+            tintHsv[2] = minOf(tintHsv[2], maxV).coerceAtLeast(0.20f)
+            Color.HSVToColor(255, tintHsv)
+        } else {
+            // Dark translucent glass: if accent shares theme hue (e.g. cyan on Ocean, green on Emerald, crimson on Sunset) or is dim,
+            // elevate toward luminous ice/pearl highlight so contrast stays effortless from 10-15ft.
+            val lum = computeRelativeLuminance(tintColor)
+            val blendToWhite = when {
+                sameHueFamily -> 0.78f
+                lum < 0.45f -> 0.68f
+                lum < 0.65f -> 0.54f
+                else -> 0.42f
+            }
+            val bright = blendRgb(tintColor, Color.rgb(248, 252, 255), blendToWhite, 255)
+            // If still visually similar in hue + low delta, guarantee ultra-crisp warm/cool contrast white.
+            if (sameHueFamily) blendRgb(bright, Color.WHITE, 0.35f, 255) else bright
+        }
+    }
+    // Applies a subtle dark crisp halo shadow on dark/translucent glass so TV text pops cleanly over animated scenes; clears on light ice glass.
+    fun applyCrispTextShadow(tv: android.widget.TextView, themeKey: String?, strong: Boolean = false) {
+        val base = getTheme(themeKey).normalColors
+        if (isLightSurface(base)) {
+            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        } else {
+            tv.setShadowLayer(
+                if (strong) 5.0f else 3.4f,
+                0f,
+                if (strong) 1.6f else 1.2f,
+                Color.argb(if (strong) 185 else 148, 3, 8, 20)
+            )
+        }
+    }
+    // Applies crisp halo shadow for white text placed directly over bright scenic swatches/artworks.
+    fun applyImageTextShadow(tv: android.widget.TextView) {
+        tv.setShadowLayer(3.8f, 0f, 1.3f, Color.argb(180, 4, 8, 22))
     }
     // Rich full-opacity preview gradient colors for circular theme swatch orbs.
     fun getSwatchColors(themeKey: String?): IntArray =

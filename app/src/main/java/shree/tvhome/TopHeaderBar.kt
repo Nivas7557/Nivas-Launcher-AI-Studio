@@ -166,7 +166,7 @@ class TopHeaderBar(
         val greetingPadStart = (avatarRadius + seamGap + LayoutMetrics.dpF(context, 10f)).roundToInt()
         val greetingPadEnd = LayoutMetrics.dynamicSpace(context, ratio = 0.014f, minDp = 12, maxDp = 22, horizontal = true)
         val greetingPadV = LayoutMetrics.dynamicSpace(context, ratio = 0.01f, minDp = 5, maxDp = 10, horizontal = false)
-        val greetingH = LayoutMetrics.dynamicSpace(context, ratio = 0.056f, minDp = 36, maxDp = 48, horizontal = false)
+        val greetingH = LayoutMetrics.dynamicSpace(context, ratio = 0.060f, minDp = 40, maxDp = 52, horizontal = false)
 
         greetingCard = GreetingCardDesign(context, settings.userName, settings.greetingPhrase, settings.accentColor).apply {
             setPadding(greetingPadStart, greetingPadV, greetingPadEnd, greetingPadV)
@@ -234,9 +234,10 @@ class TopHeaderBar(
         }
 
         nudgeOverlayBubble = TextView(context).apply {
-            textSize = 10.5f
+            textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.argb(250, 255, 246, 225))
+            setShadowLayer(4f, 0f, 1.3f, Color.argb(175, 4, 8, 22))
             setPadding(greetingPadEnd, greetingPadV / 2, greetingPadEnd, greetingPadV / 2)
             isSingleLine = true
             elevation = LayoutMetrics.dpF(context, 10f)
@@ -286,9 +287,9 @@ class TopHeaderBar(
     }
 
     private fun buildRamPill(spec: NavActionSpec): View {
-        ramTv = makeText(spec.label.orEmpty(), 12.5f, Themes.getPrimaryTextColor(settings.tileColor), true)
+        ramTv = makeText(spec.label.orEmpty(), 13.8f, Themes.getPrimaryTextColor(settings.tileColor), true)
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 16, horizontal = true)
-        val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.022f, minDp = 13, maxDp = 18, horizontal = false)
+        val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.022f, minDp = 14, maxDp = 19, horizontal = false)
         return LinearLayout(context).apply {
             tag = spec.tag
             orientation = LinearLayout.HORIZONTAL
@@ -307,6 +308,7 @@ class TopHeaderBar(
                     if (f) Themes.getActiveGlassTextColor(settings.tileColor)
                     else Themes.getPrimaryTextColor(settings.tileColor)
                 )
+                Themes.applyCrispTextShadow(ramTv, settings.tileColor)
             }
             syncVisual()
             settings.addStyleListener(syncVisual)
@@ -330,7 +332,7 @@ class TopHeaderBar(
         val padH = LayoutMetrics.dynamicSpace(context, ratio = 0.012f, minDp = 10, maxDp = 18, horizontal = true)
         val iconSize = LayoutMetrics.dynamicSpace(context, ratio = 0.024f, minDp = 14, maxDp = 19, horizontal = false)
         wifiIconView = VectorGlyphDesign(context, spec.icon, spec.tint, spec.secondaryTint)
-        wifiLabelTv = makeText(spec.label.orEmpty(), 13f, Themes.getPrimaryTextColor(settings.tileColor), true)
+        wifiLabelTv = makeText(spec.label.orEmpty(), 14f, Themes.getPrimaryTextColor(settings.tileColor), true)
         wifiPill = LinearLayout(context).apply {
             tag = spec.tag
             orientation = LinearLayout.HORIZONTAL
@@ -362,12 +364,14 @@ class TopHeaderBar(
                         sheenTopAlpha = if (f) 68 else 46
                     )
                     wifiLabelTv.setTextColor(Color.WHITE)
+                    wifiLabelTv.setShadowLayer(3.4f, 0f, 1.2f, Color.argb(150, 3, 8, 20))
                 } else {
                     background = pillBg(f, settings.accentColor)
                     wifiLabelTv.setTextColor(
                         if (f) Themes.getActiveGlassTextColor(settings.tileColor)
                         else Themes.getPrimaryTextColor(settings.tileColor)
                     )
+                    Themes.applyCrispTextShadow(wifiLabelTv, settings.tileColor)
                 }
             }
             syncWifiBg()
@@ -386,14 +390,15 @@ class TopHeaderBar(
         wifiWrapper.addView(wifiPill, LayoutParams(-2, barHeight, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
         val bubbleTop = barHeight + LayoutMetrics.dynamicSpace(context, ratio = 0.008f, minDp = 4, maxDp = 8, horizontal = false)
-        val bubblePadH = LayoutMetrics.dynamicSpace(context, ratio = 0.008f, minDp = 7, maxDp = 12, horizontal = true)
+        val bubblePadH = LayoutMetrics.dynamicSpace(context, ratio = 0.008f, minDp = 8, maxDp = 13, horizontal = true)
         val bubblePadV = LayoutMetrics.dynamicSpace(context, ratio = 0.004f, minDp = 2, maxDp = 5, horizontal = false)
-        val bubbleMaxW = LayoutMetrics.dynamicSpace(context, ratio = 0.13f, minDp = 110, maxDp = 175, horizontal = true)
+        val bubbleMaxW = LayoutMetrics.dynamicSpace(context, ratio = 0.15f, minDp = 130, maxDp = 200, horizontal = true)
 
         wifiBubbleTv = TextView(context).apply {
-            textSize = 9.5f
+            textSize = 11.2f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            setShadowLayer(3.4f, 0f, 1.2f, Color.argb(165, 3, 8, 20))
             setPadding(bubblePadH, bubblePadV, bubblePadH, bubblePadV)
             maxWidth = bubbleMaxW
             ellipsize = TextUtils.TruncateAt.END
@@ -413,7 +418,7 @@ class TopHeaderBar(
     fun refreshProfileAvatar() {
         // Resolve initial dynamically from AppSettings device/profile name without hardcoded letter fallbacks.
         val cleanName = settings.userName.trim()
-        val initial = cleanName.firstOrNull()?.uppercaseChar()?.toString() ?: "★"
+        val initial = cleanName.firstOrNull()?.uppercaseChar()?.toString() ?: "S"
         avatarInitialTv.text = initial
 
         val picUriStr = settings.profilePicUri
@@ -700,7 +705,7 @@ class TopHeaderBar(
         addView(VectorGlyphDesign(context, icon, iconTint, secondaryTint), LinearLayout.LayoutParams(iconSize, iconSize).apply {
             rightMargin = padH / 2
         })
-        val labelTv = makeText(label, 13f, Themes.getPrimaryTextColor(settings.tileColor), true)
+        val labelTv = makeText(label, 14f, Themes.getPrimaryTextColor(settings.tileColor), true)
         addView(labelTv)
         val syncVisual = {
             val f = hasFocus()
@@ -709,6 +714,7 @@ class TopHeaderBar(
                 if (f) Themes.getActiveGlassTextColor(settings.tileColor)
                 else Themes.getPrimaryTextColor(settings.tileColor)
             )
+            Themes.applyCrispTextShadow(labelTv, settings.tileColor)
         }
         syncVisual()
         settings.addStyleListener(syncVisual)

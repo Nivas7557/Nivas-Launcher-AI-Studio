@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,6 +18,7 @@ import shree.tvhome.core.AnimationController
 import shree.tvhome.core.AppSettings
 import shree.tvhome.core.LayoutMetrics
 import shree.tvhome.core.Themes
+import shree.tvhome.design.VectorGlyphDesign
 
 object AlertsPowerPanel {
 
@@ -74,9 +76,10 @@ object AlertsPowerPanel {
         }
         val headerCountTv = TextView(ctx).apply {
             text = "LIVE SYSTEM ALERTS (0)"
-            textSize = 9f
+            textSize = 11.2f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(settings.accentColor)
+            setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor))
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         }
         topBar.addView(headerCountTv)
         topBar.addView(LinearLayout(ctx), LinearLayout.LayoutParams(0, 1, 1f))
@@ -88,7 +91,7 @@ object AlertsPowerPanel {
         }
         val primaryCol = Themes.getPrimaryTextColor(settings.tileColor)
         val secondaryCol = Themes.getSecondaryTextColor(settings.tileColor)
-        val emptyTv = emptyAlertView(ctx, secondaryCol)
+        val emptyTv = emptyAlertView(ctx, secondaryCol, settings.tileColor)
         listHolder.addView(emptyTv)
 
         val pooledCards = HashMap<String, LinearLayout>()
@@ -152,15 +155,17 @@ object AlertsPowerPanel {
 
         clearBtn = TextView(ctx).apply {
             text = "Clear All"
-            textSize = 9f
+            textSize = 11.2f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
-            setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3))
+            Themes.applyCrispTextShadow(this, settings.tileColor)
+            setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 10), dp(ctx, 4))
             isFocusable = true
             background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, false, settings.tileColor)
             setOnFocusChangeListener { v, f ->
                 AnimationController.animateFocus(v, f, settings.motionStyle, 1.04f, 6f)
                 v.background = PanelSurfaceKit.glassCardBg(ctx, settings.accentColor, f, settings.tileColor)
+                setTextColor(if (f) Themes.getActiveGlassTextColor(settings.tileColor) else primaryCol)
             }
             setOnClickListener {
                 AlertsListener.clearAllAlerts()
@@ -208,33 +213,46 @@ object AlertsPowerPanel {
             }
             setOnClickListener { onDismiss(card) }
         }
-        val row1 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val bellStyle = PanelSurfaceKit.resolveIconBadgeStyle("bell", settings.accentColor)
+        val row1 = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val glyphSize = dp(ctx, 14)
+        row1.addView(
+            VectorGlyphDesign(ctx, bellStyle.glyphKey, bellStyle.primary, bellStyle.secondary),
+            LinearLayout.LayoutParams(glyphSize, glyphSize).apply { rightMargin = dp(ctx, 6) }
+        )
         row1.addView(TextView(ctx).apply {
-            text = "🔔  ${item.appName}"
-            textSize = 9f
+            text = item.appName
+            textSize = 11.4f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(settings.accentColor)
+            setTextColor(Themes.getContrastHighlightTextColor(settings.tileColor, settings.accentColor))
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         row1.addView(TextView(ctx).apply {
             text = "${item.timeStr}  ›"
-            textSize = 8.5f
+            textSize = 10.6f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
         })
         card.addView(row1)
         card.addView(TextView(ctx).apply {
             text = item.title
-            textSize = 10.5f
+            textSize = 12.2f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(primaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             isSingleLine = true
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(ctx, 3), 0, dp(ctx, 1))
         })
         card.addView(TextView(ctx).apply {
             text = item.text
-            textSize = 9f
+            textSize = 11.0f
             setTextColor(secondaryCol)
+            Themes.applyCrispTextShadow(this, settings.tileColor)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         })
@@ -279,10 +297,11 @@ object AlertsPowerPanel {
         )
     }
 
-    private fun emptyAlertView(ctx: Context, textCol: Int): TextView = TextView(ctx).apply {
+    private fun emptyAlertView(ctx: Context, textCol: Int, themeKey: String): TextView = TextView(ctx).apply {
         text = "No active notifications right now"
-        textSize = 10.5f
+        textSize = 12.0f
         setTextColor(textCol)
+        Themes.applyCrispTextShadow(this, themeKey)
         gravity = android.view.Gravity.CENTER
         setPadding(0, dp(ctx, 28), 0, dp(ctx, 28))
     }
